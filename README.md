@@ -72,6 +72,7 @@ aws-security-auditor scan --profile audit
 aws-security-auditor scan --profile audit --config examples/aws-security-auditor.toml
 aws-security-auditor scan --profile audit --regions eu-central-1,eu-west-1
 aws-security-auditor scan --profile audit --services ec2,s3,iam
+aws-security-auditor scan --profile audit --output html --output-file report.html
 aws-security-auditor scan --profile audit --fail-on HIGH
 ```
 
@@ -108,6 +109,7 @@ or cleanup flag.
 - It does not read Secrets Manager secret values.
 - It does not remediate findings.
 - ECS checks cover services and their current task definitions, not standalone tasks.
+- EKS checks cover cluster configuration and managed node groups.
 - IAM direct managed policy attachment checks are intentionally omitted because the AWS API name
   contains `Attach`, which this project blocks by policy.
 - API errors are reported and the scan continues where possible.

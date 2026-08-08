@@ -23,7 +23,7 @@ Full option and service reference. Run `aws-security-auditor --help` or
 | `--regions REGION1,REGION2` | Scan only the listed AWS regions. |
 | `--exclude-regions REGION1,REGION2` | Skip the listed AWS regions. |
 | `--services ec2,s3,iam` | Scan only selected services. |
-| `--output table,json,markdown,csv` | Choose the report format. |
+| `--output table,json,markdown,csv,html` | Choose the report format. |
 | `--output-file PATH` | Write the report to a file. |
 | `--severity HIGH,MEDIUM,LOW` | Show findings at this severity or higher. |
 | `--fail-on HIGH,MEDIUM,LOW` | Exit with status `1` when this severity or higher is found. |
@@ -50,6 +50,7 @@ Use `--services` to scan only selected services.
 | --- | --- | --- |
 | `ec2` | Yes | EC2 instances, security groups, EBS volumes, snapshots, AMIs, and Elastic IPs. |
 | `ecs` | Yes | ECS services and current task definitions. Standalone tasks are out of scope. |
+| `eks` | Yes | EKS clusters and managed node groups. |
 | `ecr` | Yes | ECR repository scan-on-push settings. |
 | `elbv2` | Yes | Application and Network Load Balancers. |
 | `iam` | Yes | Account-level IAM posture. |
@@ -98,7 +99,13 @@ Selected service scan:
 ```bash
 aws-security-auditor scan \
   --profile audit \
-  --services ec2,vpc,lambda,ecs,secretsmanager,rds
+  --services ec2,vpc,lambda,ecs,eks,secretsmanager,rds
+```
+
+HTML report:
+
+```bash
+aws-security-auditor scan --profile audit --output html --output-file report.html
 ```
 
 Baseline-only scan:

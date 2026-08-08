@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 from aws_security_auditor.models import (
     Finding,
@@ -12,6 +12,7 @@ from aws_security_auditor.models import (
 )
 from aws_security_auditor.reporting.console import render_console
 from aws_security_auditor.reporting.csv_report import render_csv
+from aws_security_auditor.reporting.html_report import render_html
 from aws_security_auditor.reporting.json_report import render_json
 from aws_security_auditor.reporting.markdown import render_markdown
 
@@ -38,6 +39,7 @@ def test_severity_sorting() -> None:
 
 def test_json_output_has_no_ansi() -> None:
     assert "\x1b[" not in render_json(_report())
+    assert "scanned_at" not in render_json(_report())
 
 
 def test_markdown_output() -> None:
@@ -51,6 +53,68 @@ def test_csv_output() -> None:
     text = render_csv(_report())
     assert "severity,region,service,resource_id,check_id,title,description,recommendation" in text
     assert "HIGH,us-east-1,EC2,i-2,H,High,," in text
+    assert "scanned_at" not in text
+
+
+def test_html_output_contains_metadata_summary_and_findings() -> None:
+    report = ScanReport(
+        "123",
+        "arn",
+        "audit",
+        "arn:role",
+        ["us-east-1"],
+        [Finding(Severity.HIGH, "H", "EC2", "us-east-1", "i-2", "High", "", "Fix it")],
+        [],
+        ScanSummary(1, 5, 2, 0, 0.1, suppressed=1),
+        scanned_at=datetime(2026, 8, 8, 12, 34, 56, tzinfo=UTC),
+    )
+
+    text = render_html(report)
+
+    assert text.startswith("<!doctype html>")
+    assert 'src="data:image/png;base64,' in text
+    assert "2026-08-08 12:34:56 UTC" in text
+    assert "<div class=\"section-title\">Scan Summary</div>" in text
+    assert "<div class=\"section-title\">Findings</div>" in text
+    assert "<th>Findings</th>" in text
+    assert "<th>Recommendation</th>" in text
+    assert "Fix it" in text
+    assert "<script" not in text.lower()
+
+
+def test_html_output_escapes_dynamic_values() -> None:
+    report = ScanReport(
+        "123<script>",
+        "arn&bad",
+        "audit>",
+        None,
+        ["us-east-1"],
+        [
+            Finding(
+                Severity.HIGH,
+                "H<script>",
+                "EC2",
+                "us-east-1",
+                "i-<1>",
+                "High <risk>",
+                "",
+                "Use A & B",
+            )
+        ],
+        [],
+        ScanSummary(1, 1, 1, 0, 0.1),
+        scanned_at=datetime(2026, 8, 8, 12, 34, 56, tzinfo=UTC),
+    )
+
+    text = render_html(report)
+
+    assert "123&lt;script&gt;" in text
+    assert "arn&amp;bad" in text
+    assert "H&lt;script&gt;" in text
+    assert "i-&lt;1&gt;" in text
+    assert "High &lt;risk&gt;" in text
+    assert "Use A &amp; B" in text
+    assert "123<script>" not in text
 
 
 def test_suppressed_findings_in_json_and_markdown_but_not_csv() -> None:

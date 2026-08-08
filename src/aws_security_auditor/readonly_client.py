@@ -60,6 +60,12 @@ ALLOWED_OPERATIONS = {
         "list_clusters",
         "list_services",
     },
+    "eks": {
+        "describe_cluster",
+        "describe_nodegroup",
+        "list_clusters",
+        "list_nodegroups",
+    },
     "secretsmanager": {"list_secrets"},
     "accessanalyzer": {"list_analyzers"},
 }

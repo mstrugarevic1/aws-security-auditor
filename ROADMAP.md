@@ -18,9 +18,8 @@ This roadmap describes direction, not commitments. Items may move, change, or be
 | `P1` | CI | Fail only when new findings exceed a configured severity threshold. | Lets teams prevent regressions without failing forever on known findings. |
 | `P1` | State | Add baseline and diff scanning. | Separates new, resolved, and unchanged findings. |
 | `P1` | State | Use stable finding identity: account ID, region, check ID, resource ID. | Required for reliable baseline comparisons. |
-| `P2` | Checks | Add EKS checks for public API endpoints, endpoint CIDRs, control-plane logging, secrets encryption, node remote access, and unsupported versions. | EKS misconfiguration is common and high-signal. |
+| `P2` | Checks | Detect unsupported EKS Kubernetes versions. | Needs a dependency-safe support-status source. |
 | `P2` | Output | Add SARIF output. | Useful for GitHub code-scanning style workflows. |
-| `P2` | Output | Add HTML reports. | Easier to share with non-CLI users. |
 | `P3` | Accounts | Add AWS Organizations multi-account scanning. | Useful for larger estates, but adds auth and runtime complexity. |
 | `P3` | Runtime | Add scheduled ECS or Kubernetes execution examples. | Helpful only if users actually run it on a schedule. |
 
@@ -37,6 +36,8 @@ resources. Avoid shallow compliance-only checks unless users ask for them.
 - [x] CLI: added `--version`, `list-checks`, and `list-services`.
 - [x] CI: improved exit codes for automation.
 - [x] Tests: added coverage for output formats, config precedence, AWS API errors, invalid profiles, and invalid regions.
+- [x] Output: added self-contained HTML reports.
+- [x] Checks: added EKS checks for public API endpoints, broad endpoint CIDRs, control-plane logging, secrets encryption, and unsafe managed node group remote access.
 
 ## Not Planned
 

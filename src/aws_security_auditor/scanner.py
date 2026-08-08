@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
+from datetime import UTC, datetime
 
 from botocore.exceptions import BotoCoreError, ClientError
 
@@ -17,6 +18,7 @@ from aws_security_auditor.checks.account import (
 from aws_security_auditor.checks.base import CheckResult
 from aws_security_auditor.checks.ec2 import scan_ec2
 from aws_security_auditor.checks.ecs import scan_ecs
+from aws_security_auditor.checks.eks import scan_eks
 from aws_security_auditor.checks.iam import scan_iam
 from aws_security_auditor.checks.lambda_functions import scan_lambda
 from aws_security_auditor.checks.network import scan_ecr, scan_elbv2, scan_kms
@@ -44,6 +46,7 @@ REGIONAL_SERVICES = {
     "ec2",
     "ecs",
     "ecr",
+    "eks",
     "elbv2",
     "guardduty",
     "kms",
@@ -58,6 +61,7 @@ REGIONAL_SERVICES = {
 
 def run_scan(config: ScanConfig) -> ScanReport:
     started = time.monotonic()
+    scanned_at = datetime.now(UTC)
     session = build_session(config)
     identity = client(session, "sts").call("get_caller_identity")
     account_id = identity.get("Account", "unknown")
@@ -121,6 +125,7 @@ def run_scan(config: ScanConfig) -> ScanReport:
         errors,
         summary,
         suppressed_findings,
+        scanned_at,
     )
 
 
@@ -149,6 +154,8 @@ def _scan_region(session: object, region: str, account_id: str, config: ScanConf
         results.append(scan_lambda(client(session, "lambda", region), region))
     if _enabled(config, "ecs"):
         results.append(scan_ecs(client(session, "ecs", region), region))
+    if _enabled(config, "eks"):
+        results.append(scan_eks(client(session, "eks", region), region))
     if _enabled(config, "elbv2"):
         results.append(scan_elbv2(client(session, "elbv2", region), region))
     if _enabled(config, "ecr"):

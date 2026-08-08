@@ -39,6 +39,7 @@ def test_scanning_continues_after_one_regional_error(monkeypatch) -> None:
     report = run_scan(ScanConfig(max_workers=1))
     assert report.summary.scanned_regions == 2
     assert report.summary.errors == 1
+    assert report.scanned_at.tzinfo is UTC
 
 
 def test_severity_filter_is_minimum_threshold(monkeypatch) -> None:
@@ -85,6 +86,7 @@ def test_exclude_regions_filters_discovered_regions(monkeypatch) -> None:
     monkeypatch.setattr("aws_security_auditor.scanner.scan_vpc", lambda *_args: CheckResult())
     monkeypatch.setattr("aws_security_auditor.scanner.scan_lambda", lambda *_args: CheckResult())
     monkeypatch.setattr("aws_security_auditor.scanner.scan_ecs", lambda *_args: CheckResult())
+    monkeypatch.setattr("aws_security_auditor.scanner.scan_eks", lambda *_args: CheckResult())
     monkeypatch.setattr(
         "aws_security_auditor.scanner.scan_secretsmanager", lambda *_args: CheckResult()
     )
@@ -139,6 +141,7 @@ def test_default_scan_skips_account_baseline_checks(monkeypatch) -> None:
     monkeypatch.setattr("aws_security_auditor.scanner.scan_vpc", lambda *_args: CheckResult())
     monkeypatch.setattr("aws_security_auditor.scanner.scan_lambda", lambda *_args: CheckResult())
     monkeypatch.setattr("aws_security_auditor.scanner.scan_ecs", lambda *_args: CheckResult())
+    monkeypatch.setattr("aws_security_auditor.scanner.scan_eks", lambda *_args: CheckResult())
     monkeypatch.setattr(
         "aws_security_auditor.scanner.scan_secretsmanager", lambda *_args: CheckResult()
     )
@@ -205,13 +208,17 @@ def test_default_scan_runs_new_default_services(monkeypatch) -> None:
         lambda *_args: calls.append("ecs") or CheckResult(),
     )
     monkeypatch.setattr(
+        "aws_security_auditor.scanner.scan_eks",
+        lambda *_args: calls.append("eks") or CheckResult(),
+    )
+    monkeypatch.setattr(
         "aws_security_auditor.scanner.scan_secretsmanager",
         lambda *_args: calls.append("secretsmanager") or CheckResult(),
     )
 
     run_scan(ScanConfig(max_workers=1))
 
-    assert calls == ["vpc", "lambda", "ecs", "secretsmanager"]
+    assert calls == ["vpc", "lambda", "ecs", "eks", "secretsmanager"]
 
 
 def test_baseline_checks_run_when_explicitly_selected(monkeypatch) -> None:

@@ -7,6 +7,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-08-08
+
+### Added
+- HTML report output with `--output html` and `--output-file report.html`.
+- EKS security findings for public API endpoints, broad endpoint CIDRs,
+  control-plane logging, secrets encryption, and unsafe managed node group
+  remote access.
+
 ## [0.2.0] - 2026-07-16
 
 ### Added
@@ -31,6 +39,7 @@ and governance issues.
 - Finding suppressions and TOML configuration.
 - Multi-region scanning.
 
-[Unreleased]: https://github.com/mstrugarevic1/aws-security-auditor/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/mstrugarevic1/aws-security-auditor/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/mstrugarevic1/aws-security-auditor/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mstrugarevic1/aws-security-auditor/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mstrugarevic1/aws-security-auditor/releases/tag/v0.1.0

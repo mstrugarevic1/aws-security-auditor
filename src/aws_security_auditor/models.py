@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from enum import StrEnum
 
 
@@ -76,6 +76,7 @@ class ScanReport:
     errors: list[ScanError]
     summary: ScanSummary
     suppressed_findings: list[SuppressedFinding] = field(default_factory=list)
+    scanned_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 def sort_findings(findings: list[Finding]) -> list[Finding]:

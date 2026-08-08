@@ -207,6 +207,7 @@ def test_output_formats(monkeypatch, tmp_path) -> None:
     json_result = CliRunner().invoke(app, ["scan", "--output", "json", "--no-color"])
     markdown_result = CliRunner().invoke(app, ["scan", "--output", "markdown", "--no-color"])
     csv_result = CliRunner().invoke(app, ["scan", "--output", "csv", "--no-color"])
+    html_result = CliRunner().invoke(app, ["scan", "--output", "html", "--no-color"])
 
     assert json_result.exit_code == 0
     assert '"account_id": "123"' in json_result.stdout
@@ -214,6 +215,25 @@ def test_output_formats(monkeypatch, tmp_path) -> None:
     assert "# AWS Security Auditor Report" in markdown_result.stdout
     assert csv_result.exit_code == 0
     assert "severity,region,service,resource_id,check_id" in csv_result.stdout
+    assert html_result.exit_code == 0
+    assert "<!doctype html>" in html_result.stdout
+    assert "Scan Summary" in html_result.stdout
+
+
+def test_html_output_file_writes_valid_html(monkeypatch, tmp_path) -> None:
+    output_file = tmp_path / "report.html"
+    monkeypatch.setattr("aws_security_auditor.cli.run_scan", lambda _config: _report([]))
+
+    result = CliRunner().invoke(
+        app,
+        ["scan", "--output", "html", "--output-file", str(output_file), "--no-color"],
+    )
+
+    text = output_file.read_text(encoding="utf-8")
+    assert result.exit_code == 0
+    assert text.startswith("<!doctype html>")
+    assert "Security Audit Report" in text
+    assert "</html>" in text
 
 
 def test_config_file_precedence(monkeypatch, tmp_path) -> None:
@@ -248,6 +268,21 @@ required_tags = ["Owner"]
     assert seen[0].access_key_age_days == 45
     assert seen[0].max_workers == 2
     assert seen[0].required_tags == ("Owner",)
+
+
+def test_config_file_accepts_html_output(monkeypatch, tmp_path) -> None:
+    seen: list[ScanConfig] = []
+    config_file = tmp_path / "auditor.toml"
+    config_file.write_text('output = "html"', encoding="utf-8")
+    monkeypatch.setattr(
+        "aws_security_auditor.cli.run_scan",
+        lambda config: seen.append(config) or _report([]),
+    )
+
+    result = CliRunner().invoke(app, ["scan", "--config", str(config_file), "--no-color"])
+
+    assert result.exit_code == 0
+    assert seen[0].output == "html"
 
 
 def test_cli_overrides_config_file(monkeypatch, tmp_path) -> None:
@@ -301,8 +336,10 @@ def test_version_and_list_commands() -> None:
 
     assert checks.exit_code == 0
     assert "EC2_SG_OPEN_SSH" in checks.stdout
+    assert "EKS_PUBLIC_API_ENDPOINT" in checks.stdout
     assert services.exit_code == 0
     assert "ec2" in services.stdout
+    assert "eks" in services.stdout
 
 
 def test_operational_errors_exit_2(monkeypatch) -> None:

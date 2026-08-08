@@ -18,6 +18,7 @@ DEFAULT_SERVICES = (
     "ec2",
     "ecs",
     "ecr",
+    "eks",
     "elbv2",
     "iam",
     "kms",
@@ -35,6 +36,7 @@ ALL_SERVICES = (
     "ec2",
     "ecs",
     "ecr",
+    "eks",
     "elbv2",
     "guardduty",
     "iam",
@@ -116,7 +118,7 @@ def load_config_file(path: Path) -> FileConfig:
     regions = _optional_strings(data, "regions")
     exclude_regions = _optional_strings(data, "exclude_regions")
     services = _optional_services(data)
-    output = _optional_choice(data, "output", ("table", "json", "markdown", "csv"))
+    output = _optional_choice(data, "output", ("table", "json", "markdown", "csv", "html"))
     severity = _optional_choice(data, "severity", ("HIGH", "MEDIUM", "LOW"))
     fail_on = _optional_choice(data, "fail_on", ("HIGH", "MEDIUM", "LOW"))
     snapshot_age_days = _optional_int(data, "snapshot_age_days")

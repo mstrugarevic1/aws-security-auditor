@@ -50,6 +50,13 @@ expires = "2099-01-01"
     assert suppression.account_id == "123"
 
 
+def test_load_config_file_accepts_html_output(tmp_path) -> None:
+    config = tmp_path / "auditor.toml"
+    config.write_text('output = "html"', encoding="utf-8")
+
+    assert load_config_file(config).output == "html"
+
+
 def test_load_config_file_invalid_suppression(tmp_path) -> None:
     config = tmp_path / "auditor.toml"
     config.write_text(

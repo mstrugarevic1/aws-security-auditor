@@ -20,6 +20,7 @@ from aws_security_auditor.models import SEVERITY_ORDER, ScanReport, Severity
 from aws_security_auditor.notifiers.slack import notify_slack
 from aws_security_auditor.reporting.console import render_console
 from aws_security_auditor.reporting.csv_report import render_csv
+from aws_security_auditor.reporting.html_report import render_html
 from aws_security_auditor.reporting.json_report import render_json
 from aws_security_auditor.reporting.markdown import render_markdown
 from aws_security_auditor.scanner import run_scan
@@ -55,6 +56,11 @@ CHECK_IDS = (
     "ECR_SCAN_ON_PUSH_DISABLED",
     "ECS_PRIVILEGED_CONTAINER",
     "ECS_SERVICE_PUBLIC_IP_ENABLED",
+    "EKS_CONTROL_PLANE_LOGGING_DISABLED",
+    "EKS_NODEGROUP_UNRESTRICTED_REMOTE_ACCESS",
+    "EKS_PUBLIC_API_ENDPOINT",
+    "EKS_PUBLIC_ENDPOINT_CIDR_BROAD",
+    "EKS_SECRETS_ENCRYPTION_NOT_CONFIGURED",
     "ELBV2_INTERNET_FACING",
     "GUARDDUTY_DISABLED",
     "IAM_DIRECT_INLINE_USER_POLICY",
@@ -121,7 +127,9 @@ def scan(
     services: Annotated[
         str | None, typer.Option(help="Comma-separated services to scan.")
     ] = None,
-    output: Annotated[str | None, typer.Option(help="table, json, markdown, or csv.")] = None,
+    output: Annotated[
+        str | None, typer.Option(help="table, json, markdown, csv, or html.")
+    ] = None,
     output_file: Annotated[Path | None, typer.Option(help="Write report to this path.")] = None,
     severity: Annotated[
         str | None, typer.Option(help="Only include findings at this severity or higher.")
@@ -198,8 +206,11 @@ def scan(
     elif config.output == "csv":
         text = render_csv(report)
         typer.echo(text)
+    elif config.output == "html":
+        text = render_html(report)
+        typer.echo(text)
     else:
-        raise typer.BadParameter("output must be table, json, markdown, or csv")
+        raise typer.BadParameter("output must be table, json, markdown, csv, or html")
 
     if output_file:
         output_file.write_text(text, encoding="utf-8")

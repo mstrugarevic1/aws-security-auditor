@@ -74,5 +74,11 @@ def test_new_readonly_operations_are_allowed() -> None:
         "describe_services",
         "describe_task_definition",
     } <= ALLOWED_OPERATIONS["ecs"]
+    assert {
+        "list_clusters",
+        "describe_cluster",
+        "list_nodegroups",
+        "describe_nodegroup",
+    } <= ALLOWED_OPERATIONS["eks"]
     assert {"list_secrets"} <= ALLOWED_OPERATIONS["secretsmanager"]
     assert {"list_analyzers"} <= ALLOWED_OPERATIONS["accessanalyzer"]

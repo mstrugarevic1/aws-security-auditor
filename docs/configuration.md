@@ -40,7 +40,7 @@ starting point.
 | `regions` | Regions to scan. CLI `--regions` overrides this. |
 | `exclude_regions` | Regions to skip. CLI `--exclude-regions` overrides this. |
 | `services` | Services to scan. CLI `--services` overrides this. |
-| `output` | `table`, `json`, `markdown`, or `csv`. CLI `--output` overrides this. |
+| `output` | `table`, `json`, `markdown`, `csv`, or `html`. CLI `--output` overrides this. |
 | `severity` | Minimum reported severity. CLI `--severity` overrides this. |
 | `fail_on` | Severity threshold for exit code `1`. CLI `--fail-on` overrides this. |
 | `snapshot_age_days` | Old EBS snapshot threshold. |
