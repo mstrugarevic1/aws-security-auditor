@@ -18,8 +18,16 @@ cost, and governance posture issues.
 This tool never modifies AWS resources. It performs only read-only List, Get and Describe
 operations and can be used with a read-only IAM role.
 
+Terminal output is intended for quick triage during a scan:
+
 <p align="center">
   <img src="docs/assets/terminal-scan-output.png" alt="AWS Security Auditor scan output">
+</p>
+
+HTML output is intended for a self-contained report that can be saved and shared:
+
+<p align="center">
+  <img src="docs/assets/html-report-preview.png" alt="AWS Security Auditor HTML report preview">
 </p>
 
 This tool is not a replacement for AWS Security Hub, AWS Config, CloudTrail, Trusted Advisor,
