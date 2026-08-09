@@ -231,9 +231,11 @@ def test_html_output_file_writes_valid_html(monkeypatch, tmp_path) -> None:
 
     text = output_file.read_text(encoding="utf-8")
     assert result.exit_code == 0
+    assert result.stdout == f"Wrote HTML report to {output_file}\n"
     assert text.startswith("<!doctype html>")
     assert "Security Audit Report" in text
     assert "</html>" in text
+    assert "<!doctype html>" not in result.stdout
 
 
 def test_config_file_precedence(monkeypatch, tmp_path) -> None:

@@ -208,12 +208,15 @@ def scan(
         typer.echo(text)
     elif config.output == "html":
         text = render_html(report)
-        typer.echo(text)
+        if not output_file:
+            typer.echo(text)
     else:
         raise typer.BadParameter("output must be table, json, markdown, csv, or html")
 
     if output_file:
         output_file.write_text(text, encoding="utf-8")
+        if config.output == "html":
+            typer.echo(f"Wrote HTML report to {output_file}")
 
     if notify_on:
         threshold = Severity(notify_on.upper())
