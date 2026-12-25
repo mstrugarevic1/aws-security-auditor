@@ -46,3 +46,13 @@ hygiene finding.
 
 Public access, IAM risk, public snapshots, and similar direct risks are evaluated from AWS
 resource configuration whether tags exist or not.
+
+## Limitations
+
+- It checks common security posture issues only.
+- It does not inspect S3 objects or object contents.
+- It does not read Secrets Manager secret values.
+- It does not remediate findings.
+- ECS checks cover services and their current task definitions, not standalone tasks.
+- EKS checks cover cluster configuration and managed node groups.
+- API errors are reported and the scan continues where possible.

@@ -12,134 +12,49 @@
   <img alt="AI assisted with Codex" src="https://img.shields.io/badge/AI_assisted-Codex-111827">
 </p>
 
-`aws-security-auditor` is a small Python CLI that scans an AWS account for common security,
-cost, and governance posture issues.
-
-This tool never modifies AWS resources. It performs only read-only List, Get and Describe
-operations and can be used with a read-only IAM role.
-
-Terminal output is intended for quick triage during a scan:
+`aws-security-auditor` is a small Python CLI that scans an AWS account for common security, cost,
+and governance issues. It is read-only: every AWS call must be on an explicit operation allowlist,
+and there is no remediation mode. Use it for a quick point-in-time snapshot, not as a replacement
+for Security Hub, AWS Config, or Prowler.
 
 <p align="center">
   <img src="docs/assets/terminal-scan-output.png" alt="AWS Security Auditor scan output">
 </p>
 
-HTML output is intended for a self-contained report that can be saved and shared:
-
-<p align="center">
-  <img src="docs/assets/html-report-preview.png" alt="AWS Security Auditor HTML report preview">
-</p>
-
-This tool is not a replacement for AWS Security Hub, AWS Config, CloudTrail, Trusted Advisor,
-Prowler, or a formal security assessment. It is a point-in-time read-only scanner for quick
-account reviews.
+Results can also be saved as a self-contained HTML report, JSON, Markdown, or CSV.
 
 ## Install
 
-Requires Python 3.11+.
-
-Releases are published on the
-[Releases page](https://github.com/mstrugarevic1/aws-security-auditor/releases) as a wheel.
-This project is not published on PyPI, so install from a release URL.
-
-With `pipx`, which keeps the tool in its own virtualenv:
+Requires Python 3.11+. Replace `X.Y.Z` with a version from the
+[Releases page](https://github.com/mstrugarevic1/aws-security-auditor/releases):
 
 ```bash
 pipx install https://github.com/mstrugarevic1/aws-security-auditor/releases/download/vX.Y.Z/aws_security_auditor-X.Y.Z-py3-none-any.whl
-```
-
-With `pip`, into an existing virtualenv:
-
-```bash
-python -m pip install https://github.com/mstrugarevic1/aws-security-auditor/releases/download/vX.Y.Z/aws_security_auditor-X.Y.Z-py3-none-any.whl
-```
-
-Both install the `aws-security-auditor` command and pull `boto3`, `rich`, and `typer` from
-PyPI. Check the install:
-
-```bash
-aws-security-auditor --help
-```
-
-To upgrade, install the wheel URL of a newer tag. With `pipx` use `pipx install --force`.
-
-To install from source instead:
-
-```bash
-git clone https://github.com/mstrugarevic1/aws-security-auditor.git
-cd aws-security-auditor
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -e .
 ```
 
 ## Quick start
 
 ```bash
 aws-security-auditor scan --profile audit
-aws-security-auditor scan --profile audit --config examples/aws-security-auditor.toml
-aws-security-auditor scan --profile audit --regions eu-central-1,eu-west-1
-aws-security-auditor scan --profile audit --services ec2,s3,iam
+aws-security-auditor scan --profile audit --regions eu-central-1,eu-west-1 --services ec2,s3,iam
 aws-security-auditor scan --profile audit --output html --output-file report.html
 aws-security-auditor scan --profile audit --fail-on HIGH
 ```
 
-The scan discovers all enabled AWS regions by default and reports findings at `HIGH`, `MEDIUM`,
-and `LOW` severity. Use `--fail-on HIGH` in CI to exit non-zero on high-severity findings.
-
-Run `aws-security-auditor scan --help` for the full option list.
+By default the scan covers all enabled regions and prints `HIGH`, `MEDIUM`, and `LOW` findings as a
+table.
 
 ## Documentation
 
-- [Usage](docs/usage.md): options, services, regions, severity filtering, Slack notifications.
-- [Checks](docs/checks.md): implemented checks, severity meanings, hygiene vs baseline scans.
-- [Configuration](docs/configuration.md): TOML config defaults, required tags, suppressions.
-- [Authentication](docs/authentication.md): credential chain, profiles, AssumeRole, trust policy.
+- [Installation](docs/installation.md): `pipx`, `pip`, upgrade, and source install.
+- [Usage](docs/usage.md): options, services, exit codes, and Slack notifications.
+- [Authentication](docs/authentication.md): profiles, AssumeRole, and the IAM policy.
+- [Configuration](docs/configuration.md): TOML defaults, required tags, and suppressions.
+- [Checks](docs/checks.md): implemented checks, severities, and limitations.
+- [Development](docs/development.md): local setup and test commands.
+- [Releasing](docs/releasing.md): release steps.
 - [Changelog](CHANGELOG.md): release history.
-
-## How this differs from AWS native services
-
-AWS native services such as CloudTrail, AWS Config, Security Hub, and Trusted Advisor are still the
-right long-term controls. `aws-security-auditor` gives a fast read-only snapshot without requiring
-those services to be enabled first.
-
-## Safety
-
-All AWS calls pass through a local read-only client wrapper with an explicit operation allowlist.
-If code tries to call an unapproved operation such as `delete_volume` or `stop_instances`, the
-wrapper raises before boto3 is called. There is no remediation mode and no `--fix`, `--delete`,
-or cleanup flag.
-
-## Limitations
-
-- It checks common security posture issues only.
-- It does not inspect S3 objects or object contents.
-- It does not read Secrets Manager secret values.
-- It does not remediate findings.
-- ECS checks cover services and their current task definitions, not standalone tasks.
-- EKS checks cover cluster configuration and managed node groups.
-- IAM direct managed policy attachment checks are intentionally omitted because the AWS API name
-  contains `Attach`, which this project blocks by policy.
-- API errors are reported and the scan continues where possible.
-
-## Development
-
-```bash
-python -m pip install -e ".[dev]" -c requirements-dev.lock
-ruff check .
-mypy src
-pytest
-```
-
-CI runs those commands without AWS credentials and without integration tests against a real account.
-
-## Roadmap
-
-See [ROADMAP.md](ROADMAP.md) for planned and proposed improvements.
-
-## Releasing
-
-See [docs/releasing.md](docs/releasing.md).
+- [Roadmap](ROADMAP.md): planned and proposed improvements.
 
 ## License
 
