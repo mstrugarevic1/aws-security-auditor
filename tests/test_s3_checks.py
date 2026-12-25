@@ -30,7 +30,7 @@ class PublicBucketS3:
             }
         if operation == "get_bucket_policy_status":
             return {"PolicyStatus": {"IsPublic": True}}
-        if operation == "get_bucket_public_access_block":
+        if operation == "get_public_access_block":
             return {"PublicAccessBlockConfiguration": {}}
         if operation == "get_bucket_versioning":
             return {}
@@ -86,7 +86,7 @@ class S3:
             "get_bucket_location": {},
             "get_bucket_acl": {"Grants": []},
             "get_bucket_policy_status": "NoSuchBucketPolicy",
-            "get_bucket_public_access_block": {"PublicAccessBlockConfiguration": ALL_ON},
+            "get_public_access_block": {"PublicAccessBlockConfiguration": ALL_ON},
             "get_bucket_encryption": {"ServerSideEncryptionConfiguration": {}},
             "get_bucket_versioning": {"Status": "Enabled"},
             "get_bucket_logging": {"LoggingEnabled": {}},
@@ -139,3 +139,34 @@ def test_s3_access_denied_is_an_error_and_other_checks_continue(monkeypatch, ope
     assert len(result.findings) == 4
     assert len(result.errors) == 1
     assert operation in result.errors[0].message
+
+
+NOT_SET = "NoSuchPublicAccessBlockConfiguration"
+ACLS_ON = {"BlockPublicAcls": True, "IgnorePublicAcls": True}
+POLICY_ON = {"BlockPublicPolicy": True, "RestrictPublicBuckets": True}
+
+
+@pytest.mark.parametrize(
+    ("account", "bucket", "findings", "errors"),
+    [
+        (ALL_ON, NOT_SET, 0, 0),
+        (NOT_SET, ALL_ON, 0, 0),
+        (ACLS_ON, POLICY_ON, 0, 0),
+        (ACLS_ON, ACLS_ON, 1, 0),
+        (NOT_SET, NOT_SET, 1, 0),
+        (ALL_ON, "AccessDenied", 0, 0),
+        ("AccessDenied", ALL_ON, 0, 0),
+        (NOT_SET, "AccessDenied", 0, 1),
+        ("AccessDenied", POLICY_ON, 0, 1),
+        ("AccessDenied", "AccessDenied", 0, 2),
+    ],
+)
+def test_s3_effective_public_access_block(monkeypatch, account, bucket, findings, errors) -> None:
+    def level(value: object) -> S3:
+        response = {"PublicAccessBlockConfiguration": value} if isinstance(value, dict) else value
+        return S3(get_public_access_block=response)
+
+    result = _scan(monkeypatch, level(bucket), level(account))
+
+    assert [f.check_id for f in result.findings] == ["S3_PUBLIC_ACCESS_BLOCK_DISABLED"] * findings
+    assert len(result.errors) == errors

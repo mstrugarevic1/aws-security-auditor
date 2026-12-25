@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import boto3
 import pytest
 
 from aws_security_auditor.readonly_client import (
@@ -82,3 +83,10 @@ def test_new_readonly_operations_are_allowed() -> None:
     } <= ALLOWED_OPERATIONS["eks"]
     assert {"list_secrets"} <= ALLOWED_OPERATIONS["secretsmanager"]
     assert {"list_analyzers"} <= ALLOWED_OPERATIONS["accessanalyzer"]
+
+
+def test_allowed_operations_exist_in_boto3() -> None:
+    session = boto3.Session("test", "test", region_name="us-east-1")
+    for service, operations in ALLOWED_OPERATIONS.items():
+        known = session.client(service).meta.method_to_api_mapping
+        assert operations <= set(known), service
