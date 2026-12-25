@@ -170,3 +170,14 @@ def test_s3_effective_public_access_block(monkeypatch, account, bucket, findings
 
     assert [f.check_id for f in result.findings] == ["S3_PUBLIC_ACCESS_BLOCK_DISABLED"] * findings
     assert len(result.errors) == errors
+
+
+@pytest.mark.parametrize("is_public", [True, False])
+def test_s3_public_policy_uses_policy_status_only(monkeypatch, is_public) -> None:
+    # S3 has no get_bucket_policy response, so reading the policy document would fail.
+    result = _scan(
+        monkeypatch, S3(get_bucket_policy_status={"PolicyStatus": {"IsPublic": is_public}})
+    )
+
+    assert [f.check_id for f in result.findings] == ["S3_PUBLIC_POLICY"] * is_public
+    assert result.errors == []

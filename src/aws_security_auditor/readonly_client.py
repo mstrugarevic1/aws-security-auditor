@@ -32,7 +32,6 @@ ALLOWED_OPERATIONS = {
         "get_bucket_encryption",
         "get_bucket_location",
         "get_bucket_logging",
-        "get_bucket_policy",
         "get_bucket_policy_status",
         "get_bucket_versioning",
         "get_public_access_block",

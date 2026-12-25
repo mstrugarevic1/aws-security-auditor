@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
@@ -43,7 +42,7 @@ def scan_s3(session: Any, account_s3: ReadOnlyAwsClient, account_id: str) -> Che
             region = bucket_region(account_s3, bucket)
             s3 = client(session, "s3", region)
             _bucket_findings(s3, bucket, region, account_block, result)
-        except (ClientError, BotoCoreError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
             result.errors.append(ScanError("S3", "global", f"{bucket} skipped: {exc}"))
     return result
 
@@ -51,19 +50,18 @@ def scan_s3(session: Any, account_s3: ReadOnlyAwsClient, account_id: str) -> Che
 def _read(
     s3: ReadOnlyAwsClient,
     operation: str,
-    result: CheckResult,
+    bucket: str,
     region: str,
+    result: CheckResult,
     not_configured: str = "",
-    **kwargs: Any,
 ) -> dict[str, Any] | None:
     """Return the response, {} if not configured, or None after recording an error."""
     try:
-        return s3.call(operation, **kwargs)
+        return s3.call(operation, Bucket=bucket)
     except (ClientError, BotoCoreError) as exc:
         if isinstance(exc, ClientError) and _error_code(exc) == not_configured:
             return {}
-        target = kwargs.get("Bucket", "account")
-        result.errors.append(ScanError("S3", region, f"{target} {operation} skipped: {exc}"))
+        result.errors.append(ScanError("S3", region, f"{bucket} {operation} skipped: {exc}"))
         return None
 
 
@@ -123,12 +121,15 @@ def _bucket_findings(
     result: CheckResult,
 ) -> None:
     findings = result.findings
-    acl = _read(s3, "get_bucket_acl", result, region, Bucket=bucket)
+    acl = _read(s3, "get_bucket_acl", bucket, region, result)
     if acl is not None and _acl_public(acl):
         findings.append(
             _finding(Severity.HIGH, "S3_PUBLIC_ACL", region, bucket, "Public S3 bucket ACL")
         )
-    if _policy_public(s3, bucket, region, result):
+    policy_status = _read(
+        s3, "get_bucket_policy_status", bucket, region, result, "NoSuchBucketPolicy"
+    )
+    if policy_status and policy_status.get("PolicyStatus", {}).get("IsPublic") is True:
         findings.append(
             _finding(Severity.HIGH, "S3_PUBLIC_POLICY", region, bucket, "Public S3 bucket policy")
         )
@@ -138,10 +139,10 @@ def _bucket_findings(
     encryption = _read(
         s3,
         "get_bucket_encryption",
-        result,
+        bucket,
         region,
+        result,
         "ServerSideEncryptionConfigurationNotFoundError",
-        Bucket=bucket,
     )
     if encryption == {}:
         findings.append(
@@ -153,14 +154,14 @@ def _bucket_findings(
                 "S3 encryption missing",
             )
         )
-    versioning = _read(s3, "get_bucket_versioning", result, region, Bucket=bucket)
+    versioning = _read(s3, "get_bucket_versioning", bucket, region, result)
     if versioning is not None and versioning.get("Status") != "Enabled":
         findings.append(
             _finding(
                 Severity.LOW, "S3_VERSIONING_DISABLED", region, bucket, "S3 versioning disabled"
             )
         )
-    logging = _read(s3, "get_bucket_logging", result, region, Bucket=bucket)
+    logging = _read(s3, "get_bucket_logging", bucket, region, result)
     if logging is not None and "LoggingEnabled" not in logging:
         findings.append(
             _finding(
@@ -191,24 +192,6 @@ def _acl_public(acl: dict[str, Any]) -> bool:
         g.get("Grantee", {}).get("URI", "").endswith(("AllUsers", "AuthenticatedUsers"))
         for g in acl.get("Grants", [])
     )
-
-
-def _policy_public(
-    s3: ReadOnlyAwsClient, bucket: str, region: str, result: CheckResult
-) -> bool:
-    status = _read(
-        s3, "get_bucket_policy_status", result, region, "NoSuchBucketPolicy", Bucket=bucket
-    )
-    if not status:
-        return False
-    if status.get("PolicyStatus", {}).get("IsPublic") is True:
-        return True
-    response = _read(s3, "get_bucket_policy", result, region, "NoSuchBucketPolicy", Bucket=bucket)
-    policy = json.loads((response or {}).get("Policy", "{}"))
-    statements = policy.get("Statement", [])
-    if isinstance(statements, dict):
-        statements = [statements]
-    return any(s.get("Effect") == "Allow" and s.get("Principal") == "*" for s in statements)
 
 
 def _error_code(exc: ClientError) -> str:
