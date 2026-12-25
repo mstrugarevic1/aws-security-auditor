@@ -27,7 +27,7 @@
 | ECR | Scan-on-push settings. |
 | KMS | Key rotation for eligible customer-managed keys. |
 | Tags | Missing required tags on EC2 instances, EBS volumes, and RDS instances. |
-| Baseline services | CloudTrail trails, log-file validation and KMS encryption (`CLOUDTRAIL_LOG_VALIDATION_DISABLED`, `CLOUDTRAIL_LOGS_NOT_KMS_ENCRYPTED`); AWS Config recorders; GuardDuty detectors; Security Hub; Access Analyzer external-access analyzers (`ACCESS_ANALYZER_EXTERNAL_ACCESS_DISABLED`) when explicitly selected. |
+| Baseline services | CloudTrail trails, log-file validation and KMS encryption (`CLOUDTRAIL_LOG_VALIDATION_DISABLED`, `CLOUDTRAIL_LOGS_NOT_KMS_ENCRYPTED`); AWS Config recorders; enabled GuardDuty detectors; Security Hub; Access Analyzer external-access analyzers (`ACCESS_ANALYZER_EXTERNAL_ACCESS_DISABLED`) when explicitly selected. |
 
 ## Hygiene vs baseline checks
 

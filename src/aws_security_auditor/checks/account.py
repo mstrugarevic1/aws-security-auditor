@@ -135,7 +135,10 @@ def scan_guardduty(guardduty: ReadOnlyAwsClient, region: str) -> CheckResult:
     try:
         detectors = guardduty.call("list_detectors").get("DetectorIds", [])
         result.resources += len(detectors)
-        if not detectors:
+        if not any(
+            guardduty.call("get_detector", DetectorId=detector).get("Status") == "ENABLED"
+            for detector in detectors
+        ):
             result.findings.append(
                 _finding(
                     Severity.MEDIUM,

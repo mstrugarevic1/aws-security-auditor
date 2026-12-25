@@ -21,7 +21,7 @@ ALLOWED_OPERATIONS = {
     },
     "cloudtrail": {"describe_trails", "get_trail_status"},
     "config": {"describe_configuration_recorders", "describe_configuration_recorder_status"},
-    "guardduty": {"list_detectors"},
+    "guardduty": {"get_detector", "list_detectors"},
     "securityhub": {"describe_hub"},
     "elbv2": {"describe_load_balancers"},
     "ecr": {"describe_repositories"},
