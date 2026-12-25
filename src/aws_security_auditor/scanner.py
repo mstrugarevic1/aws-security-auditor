@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from aws_security_auditor.auth import build_session, client
+from aws_security_auditor.auth import build_session, client, clone_session
 from aws_security_auditor.checks.access_analyzer import scan_access_analyzer
 from aws_security_auditor.checks.account import (
     scan_cloudtrail,
@@ -88,7 +88,9 @@ def run_scan(config: ScanConfig) -> ScanReport:
 
     with ThreadPoolExecutor(max_workers=max(1, config.max_workers)) as pool:
         futures = {
-            pool.submit(_scan_region, session, region, account_id, config): region
+            pool.submit(
+                _scan_region, clone_session(session, config), region, account_id, config
+            ): region
             for region in regions
         }
         for future in as_completed(futures):

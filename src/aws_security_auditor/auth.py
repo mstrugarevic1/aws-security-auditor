@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import boto3
+import botocore.session
 from botocore.credentials import ReadOnlyCredentials
 
 from aws_security_auditor.config import AWS_CONFIG, ScanConfig
@@ -32,6 +34,18 @@ def build_session(config: ScanConfig) -> boto3.Session:
         aws_secret_access_key=frozen.secret_key,
         aws_session_token=frozen.token,
     )
+
+
+def clone_session(session: boto3.Session, config: ScanConfig) -> boto3.Session:
+    """Return a new Session that reuses the credentials already resolved by session."""
+    credentials = session.get_credentials()
+    core = botocore.session.get_session()
+    # Sharing the credentials object avoids another AssumeRole; its refresh is lock-protected.
+    core.register_component(
+        "credential_provider", SimpleNamespace(load_credentials=lambda: credentials)
+    )
+    profile = None if config.role_arn else config.profile
+    return boto3.Session(botocore_session=core, profile_name=profile)
 
 
 def client(session: boto3.Session, service: str, region: str | None = None) -> ReadOnlyAwsClient:
