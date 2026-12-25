@@ -402,3 +402,52 @@ def test_aws_api_errors_exit_2(monkeypatch) -> None:
 
     assert result.exit_code == 2
     assert "Denied" in result.stderr
+
+
+@pytest.mark.parametrize("option", ["--output", "--severity", "--fail-on", "--notify-on"])
+def test_invalid_choice_exits_2_before_scan(monkeypatch, option) -> None:
+    calls: list[ScanConfig] = []
+    monkeypatch.setattr("aws_security_auditor.cli.run_scan", calls.append)
+
+    result = CliRunner().invoke(app, ["scan", option, "bogus"])
+
+    assert result.exit_code == 2
+    assert "must be one of" in result.stderr
+    assert isinstance(result.exception, SystemExit)
+    assert calls == []
+
+
+def test_choices_are_case_insensitive(monkeypatch) -> None:
+    seen: list[ScanConfig] = []
+    monkeypatch.delenv("AWS_SECURITY_AUDITOR_SLACK_WEBHOOK_URL", raising=False)
+    monkeypatch.setattr(
+        "aws_security_auditor.cli.run_scan", lambda config: seen.append(config) or _report([])
+    )
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "scan",
+            *("--output", "JSON", "--severity", "low"),
+            *("--fail-on", "High", "--notify-on", "low"),
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert (seen[0].output, seen[0].severity, seen[0].fail_on) == ("json", "LOW", "HIGH")
+
+
+@pytest.mark.parametrize("content", [None, "output = ["])
+def test_missing_or_invalid_config_file_exits_2(monkeypatch, tmp_path, content) -> None:
+    calls: list[ScanConfig] = []
+    monkeypatch.setattr("aws_security_auditor.cli.run_scan", calls.append)
+    config_file = tmp_path / "auditor.toml"
+    if content is not None:
+        config_file.write_text(content, encoding="utf-8")
+
+    result = CliRunner().invoke(app, ["scan", "--config", str(config_file)])
+
+    assert result.exit_code == 2
+    assert "--config" in result.stderr
+    assert isinstance(result.exception, SystemExit)
+    assert calls == []

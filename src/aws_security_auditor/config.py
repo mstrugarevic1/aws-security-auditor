@@ -13,6 +13,7 @@ DEFAULT_CRITICAL_RESOURCE_TAGS = {
     "Environment": ("prod", "production", "prd"),
     "Criticality": ("high", "critical", "tier1"),
 }
+OUTPUT_FORMATS = ("table", "json", "markdown", "csv", "html")
 BASELINE_SERVICES = ("accessanalyzer", "cloudtrail", "config", "guardduty", "securityhub")
 DEFAULT_SERVICES = (
     "ec2",
@@ -118,7 +119,7 @@ def load_config_file(path: Path) -> FileConfig:
     regions = _optional_strings(data, "regions")
     exclude_regions = _optional_strings(data, "exclude_regions")
     services = _optional_services(data)
-    output = _optional_choice(data, "output", ("table", "json", "markdown", "csv", "html"))
+    output = _optional_choice(data, "output", OUTPUT_FORMATS)
     severity = _optional_choice(data, "severity", ("HIGH", "MEDIUM", "LOW"))
     fail_on = _optional_choice(data, "fail_on", ("HIGH", "MEDIUM", "LOW"))
     snapshot_age_days = _optional_int(data, "snapshot_age_days")
