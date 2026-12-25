@@ -29,7 +29,7 @@ resource_id = "sg-0123456789abcdef0"
 region = "eu-central-1"
 account_id = "123456789012"
 reason = "Temporary vendor access"
-expires = "2026-08-01"
+expires = "2030-12-31"
 ```
 
 See [examples/aws-security-auditor.toml](../examples/aws-security-auditor.toml) for a reusable

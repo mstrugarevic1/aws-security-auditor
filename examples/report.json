@@ -1,28 +1,73 @@
 {
   "account_id": "123456789012",
-  "arn": "arn:aws:iam::123456789012:role/AwsSecurityAuditorReadOnly",
-  "profile": null,
+  "arn": "arn:aws:sts::123456789012:assumed-role/AwsSecurityAuditorReadOnly/aws-security-auditor",
   "assumed_role": "arn:aws:iam::123456789012:role/AwsSecurityAuditorReadOnly",
-  "regions": ["us-east-1", "eu-central-1"],
-  "findings": [
+  "errors": [
     {
-      "severity": "HIGH",
-      "check_id": "EC2_SG_OPEN_SSH",
-      "service": "EC2",
-      "region": "eu-central-1",
-      "resource_id": "sg-012345",
-      "title": "SSH open to the world",
-      "description": "Security group allows ingress from the internet on port 22.",
-      "recommendation": "Restrict ingress to trusted CIDR ranges or remove the rule."
+      "message": "KMS key 66666666-7777-8888-9999-000000000000 skipped: An error occurred (AccessDeniedException) when calling the GetKeyRotationStatus operation: Access denied",
+      "region": "us-east-1",
+      "service": "KMS"
     }
   ],
-  "errors": [],
+  "findings": [
+    {
+      "check_id": "EC2_SG_OPEN_SSH",
+      "description": "Security group app (sg-0a1b2c3d4e5f67890) allows ingress from the internet on ports 22-22.",
+      "recommendation": "Restrict ingress to trusted CIDR ranges or remove the rule.",
+      "region": "eu-central-1",
+      "resource_id": "sg-0a1b2c3d4e5f67890",
+      "service": "EC2",
+      "severity": "HIGH",
+      "title": "SSH open to the world"
+    },
+    {
+      "check_id": "S3_PUBLIC_ACCESS_BLOCK_DISABLED",
+      "description": "S3 public access block disabled",
+      "recommendation": "Review bucket configuration and restrict public access unless explicitly required.",
+      "region": "us-east-1",
+      "resource_id": "example-logs",
+      "service": "S3",
+      "severity": "MEDIUM",
+      "title": "S3 public access block disabled"
+    },
+    {
+      "check_id": "KMS_KEY_ROTATION_DISABLED",
+      "description": "KMS key rotation is disabled",
+      "recommendation": "Enable automatic rotation for eligible customer-managed KMS keys.",
+      "region": "eu-central-1",
+      "resource_id": "11111111-2222-3333-4444-555555555555",
+      "service": "KMS",
+      "severity": "LOW",
+      "title": "KMS key rotation is disabled"
+    }
+  ],
+  "profile": null,
+  "regions": [
+    "eu-central-1",
+    "us-east-1"
+  ],
   "summary": {
-    "scanned_regions": 2,
-    "checks_executed": 12,
+    "checks_executed": 75,
+    "duration_seconds": 3.2,
+    "errors": 1,
     "resources_inspected": 42,
-    "errors": 0,
-    "duration_seconds": 3.2
-  }
+    "scanned_regions": 2,
+    "suppressed": 1
+  },
+  "suppressed_findings": [
+    {
+      "expires": "2030-12-31",
+      "finding": {
+        "check_id": "EC2_SG_OPEN_SSH",
+        "description": "Security group vendor (sg-0123456789abcdef0) allows ingress from the internet on ports 22-22.",
+        "recommendation": "Restrict ingress to trusted CIDR ranges or remove the rule.",
+        "region": "eu-central-1",
+        "resource_id": "sg-0123456789abcdef0",
+        "service": "EC2",
+        "severity": "HIGH",
+        "title": "SSH open to the world"
+      },
+      "reason": "Temporary vendor access"
+    }
+  ]
 }
-
