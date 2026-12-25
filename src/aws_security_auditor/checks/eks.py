@@ -18,7 +18,7 @@ def scan_eks(eks: ReadOnlyAwsClient, region: str) -> CheckResult:
             for cluster_name in page.get("clusters", []):
                 _scan_cluster(eks, region, str(cluster_name), result)
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(errors=[ScanError("EKS", region, f"EKS scan skipped: {exc}")])
+        result.errors.append(ScanError("EKS", region, f"EKS scan skipped: {exc}"))
     return result
 
 
@@ -86,7 +86,7 @@ def _cluster_findings(cluster: dict[str, Any], cluster_name: str, region: str) -
                 "Enable EKS control-plane logs required for audit and troubleshooting.",
             )
         )
-    if not any(
+    if not _encrypts_secrets_by_default(cluster.get("version")) and not any(
         "secrets" in config.get("resources", []) and config.get("provider", {}).get("keyArn")
         for config in cluster.get("encryptionConfig", [])
     ):
@@ -103,6 +103,14 @@ def _cluster_findings(cluster: dict[str, Any], cluster_name: str, region: str) -
             )
         )
     return findings
+
+
+def _encrypts_secrets_by_default(version: object) -> bool:
+    try:
+        major, minor = str(version).split(".")[:2]
+        return (int(major), int(minor)) >= (1, 28)
+    except ValueError:
+        return False
 
 
 def _scan_nodegroups(

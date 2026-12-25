@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from botocore.exceptions import ClientError
 
 from aws_security_auditor.checks.eks import scan_eks
@@ -129,3 +130,17 @@ def test_eks_nodegroup_remote_access_requires_missing_source_security_groups() -
     ]
     assert len(remote_findings) == 1
     assert remote_findings[0].resource_id == "arn:nodegroup/open"
+
+
+@pytest.mark.parametrize(
+    ("version", "reported"),
+    [("1.27", True), ("1.28", False), ("1.9", True), ("1.100", False), (None, True)],
+)
+def test_eks_secrets_encryption_depends_on_version(version, reported) -> None:
+    fake = FakeEks()
+    fake.clusters = {"unsafe": {**fake.clusters["unsafe"], "version": version}}
+
+    result = scan_eks(fake, "us-east-1")  # type: ignore[arg-type]
+
+    check_ids = {f.check_id for f in result.findings}
+    assert ("EKS_SECRETS_ENCRYPTION_NOT_CONFIGURED" in check_ids) is reported

@@ -31,7 +31,7 @@ def scan_lambda(lambda_client: ReadOnlyAwsClient, region: str) -> CheckResult:
                         )
                     )
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(errors=[ScanError("Lambda", region, f"Lambda scan skipped: {exc}")])
+        result.errors.append(ScanError("Lambda", region, f"Lambda scan skipped: {exc}"))
     return result
 
 

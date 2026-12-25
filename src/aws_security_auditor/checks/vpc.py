@@ -49,7 +49,7 @@ def scan_vpc(ec2: ReadOnlyAwsClient, region: str) -> CheckResult:
                 )
             )
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(errors=[ScanError("VPC", region, f"VPC scan skipped: {exc}")])
+        result.errors.append(ScanError("VPC", region, f"VPC scan skipped: {exc}"))
     return result
 
 

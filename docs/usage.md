@@ -26,7 +26,7 @@ Full option and service reference. Run `aws-security-auditor --help` or
 | `--output table,json,markdown,csv,html` | Choose the report format. |
 | `--output-file PATH` | Write the report to a file. |
 | `--severity HIGH,MEDIUM,LOW` | Show findings at this severity or higher. |
-| `--fail-on HIGH,MEDIUM,LOW` | Exit with status `1` when this severity or higher is found. |
+| `--fail-on HIGH,MEDIUM,LOW` | Exit with status `1` when this severity or higher is found, or `2` when the scan has errors. |
 | `--no-color` | Disable terminal color. |
 | `--verbose` | Show skipped regions and warnings. |
 | `--snapshot-age-days 90` | Set the old snapshot threshold. |
@@ -78,9 +78,11 @@ Use `--fail-on HIGH` in CI or scheduled jobs when high-severity findings should 
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Scan completed and did not hit the configured `--fail-on` threshold. |
+| `0` | Scan completed. With `--fail-on`, no findings met the threshold and the scan had no errors. |
 | `1` | Findings met the configured `--fail-on` threshold. |
-| `2` | CLI usage, profile, region, config, or AWS API setup error prevented a clean scan. |
+| `2` | CLI usage, profile, region, config, or AWS API setup error prevented the scan; or, with `--fail-on`, no findings met the threshold but the scan had errors, so the result is incomplete. |
+
+Without `--fail-on`, scan errors are reported but the exit code stays `0`.
 
 ## Examples
 

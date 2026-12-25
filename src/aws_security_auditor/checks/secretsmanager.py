@@ -34,7 +34,7 @@ def scan_secretsmanager(secretsmanager: ReadOnlyAwsClient, region: str) -> Check
                     )
                 )
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(
-            errors=[ScanError("SecretsManager", region, f"Secrets Manager scan skipped: {exc}")]
+        result.errors.append(
+            ScanError("SecretsManager", region, f"Secrets Manager scan skipped: {exc}")
         )
     return result

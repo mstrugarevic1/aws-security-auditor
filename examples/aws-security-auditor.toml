@@ -10,10 +10,10 @@ resource_id = "sg-0123456789abcdef0"
 region = "eu-central-1"
 account_id = "123456789012"
 reason = "Temporary vendor access"
-expires = "2026-08-01"
+expires = "2030-12-31"
 
 [[suppressions]]
 check_id = "SECRETSMANAGER_ROTATION_DISABLED"
 resource_id = "arn:aws:secretsmanager:eu-central-1:123456789012:secret:static-api-key"
 reason = "Third-party API key cannot be automatically rotated"
-expires = "2026-12-31"
+expires = "2030-12-31"

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
 from botocore.exceptions import ClientError, ProfileNotFound
 from typer.testing import CliRunner
 
@@ -9,6 +10,7 @@ from aws_security_auditor.cli import app
 from aws_security_auditor.config import ScanConfig
 from aws_security_auditor.models import (
     Finding,
+    ScanError,
     ScanReport,
     ScanSummary,
     Severity,
@@ -16,7 +18,7 @@ from aws_security_auditor.models import (
 )
 
 
-def _report(findings: list[Finding]) -> ScanReport:
+def _report(findings: list[Finding], errors: list[ScanError] | None = None) -> ScanReport:
     return ScanReport(
         "123",
         "arn",
@@ -24,8 +26,8 @@ def _report(findings: list[Finding]) -> ScanReport:
         None,
         ["us-east-1"],
         findings,
-        [],
-        ScanSummary(1, 1, 1, 0, 0.1),
+        errors or [],
+        ScanSummary(1, 1, 1, len(errors or []), 0.1),
     )
 
 
@@ -40,6 +42,26 @@ def test_fail_on_exits_nonzero(monkeypatch) -> None:
     result = CliRunner().invoke(app, ["scan", "--fail-on", "HIGH", "--no-color"])
 
     assert result.exit_code == 1
+
+
+@pytest.mark.parametrize(
+    ("severity", "args", "exit_code"),
+    [
+        (Severity.HIGH, ["--fail-on", "HIGH"], 1),
+        (Severity.LOW, ["--fail-on", "HIGH"], 2),
+        (Severity.LOW, [], 0),
+    ],
+)
+def test_exit_code_with_scan_errors(monkeypatch, severity, args, exit_code) -> None:
+    finding = Finding(severity, "X", "EC2", "us-east-1", "sg-1", "X", "", "")
+    error = ScanError("KMS", "us-east-1", "AccessDenied")
+    monkeypatch.setattr(
+        "aws_security_auditor.cli.run_scan", lambda _config: _report([finding], [error])
+    )
+
+    result = CliRunner().invoke(app, ["scan", "--no-color", *args])
+
+    assert result.exit_code == exit_code
 
 
 def test_notify_on_sends_slack_when_threshold_matches(monkeypatch) -> None:
@@ -380,3 +402,52 @@ def test_aws_api_errors_exit_2(monkeypatch) -> None:
 
     assert result.exit_code == 2
     assert "Denied" in result.stderr
+
+
+@pytest.mark.parametrize("option", ["--output", "--severity", "--fail-on", "--notify-on"])
+def test_invalid_choice_exits_2_before_scan(monkeypatch, option) -> None:
+    calls: list[ScanConfig] = []
+    monkeypatch.setattr("aws_security_auditor.cli.run_scan", calls.append)
+
+    result = CliRunner().invoke(app, ["scan", option, "bogus"])
+
+    assert result.exit_code == 2
+    assert "must be one of" in result.stderr
+    assert isinstance(result.exception, SystemExit)
+    assert calls == []
+
+
+def test_choices_are_case_insensitive(monkeypatch) -> None:
+    seen: list[ScanConfig] = []
+    monkeypatch.delenv("AWS_SECURITY_AUDITOR_SLACK_WEBHOOK_URL", raising=False)
+    monkeypatch.setattr(
+        "aws_security_auditor.cli.run_scan", lambda config: seen.append(config) or _report([])
+    )
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "scan",
+            *("--output", "JSON", "--severity", "low"),
+            *("--fail-on", "High", "--notify-on", "low"),
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert (seen[0].output, seen[0].severity, seen[0].fail_on) == ("json", "LOW", "HIGH")
+
+
+@pytest.mark.parametrize("content", [None, "output = ["])
+def test_missing_or_invalid_config_file_exits_2(monkeypatch, tmp_path, content) -> None:
+    calls: list[ScanConfig] = []
+    monkeypatch.setattr("aws_security_auditor.cli.run_scan", calls.append)
+    config_file = tmp_path / "auditor.toml"
+    if content is not None:
+        config_file.write_text(content, encoding="utf-8")
+
+    result = CliRunner().invoke(app, ["scan", "--config", str(config_file)])
+
+    assert result.exit_code == 2
+    assert "Invalid value" in result.stderr
+    assert isinstance(result.exception, SystemExit)
+    assert calls == []

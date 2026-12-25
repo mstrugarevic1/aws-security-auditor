@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
@@ -7,7 +8,7 @@ from datetime import UTC, datetime
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from aws_security_auditor.auth import build_session, client
+from aws_security_auditor.auth import build_session, client, clone_session
 from aws_security_auditor.checks.access_analyzer import scan_access_analyzer
 from aws_security_auditor.checks.account import (
     scan_cloudtrail,
@@ -38,6 +39,8 @@ from aws_security_auditor.models import (
 )
 from aws_security_auditor.regions import discover_regions
 from aws_security_auditor.suppressions import apply_suppressions
+
+LOG = logging.getLogger(__name__)
 
 REGIONAL_SERVICES = {
     "accessanalyzer",
@@ -75,9 +78,8 @@ def run_scan(config: ScanConfig) -> ScanReport:
 
     results: list[CheckResult] = []
     if config.verbose:
-        results.append(
-            CheckResult(errors=[ScanError("Region", r, "Skipped: not opted in") for r in skipped])
-        )
+        for region in skipped:
+            LOG.info("region skipped, not opted in: %s", region)
 
     if _enabled(config, "s3"):
         results.append(scan_s3(session, client(session, "s3", "us-east-1"), account_id))
@@ -86,7 +88,9 @@ def run_scan(config: ScanConfig) -> ScanReport:
 
     with ThreadPoolExecutor(max_workers=max(1, config.max_workers)) as pool:
         futures = {
-            pool.submit(_scan_region, session, region, account_id, config): region
+            pool.submit(
+                _scan_region, clone_session(session, config), region, account_id, config
+            ): region
             for region in regions
         }
         for future in as_completed(futures):

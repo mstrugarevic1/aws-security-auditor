@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from botocore.exceptions import ClientError
 
 from aws_security_auditor.checks.account import (
@@ -125,3 +126,29 @@ def test_cloudtrail_not_logging_and_api_failure() -> None:
 
     assert {f.check_id for f in stopped.findings} == {"CLOUDTRAIL_TRAIL_NOT_LOGGING"}
     assert failed.errors
+
+
+@pytest.mark.parametrize(
+    ("statuses", "findings", "errors"),
+    [
+        ({"d1": "DISABLED"}, 1, 0),
+        ({"d1": "DISABLED", "d2": "ENABLED"}, 0, 0),
+        ({"d1": None}, 0, 1),
+    ],
+)
+def test_guardduty_detector_status(statuses, findings, errors) -> None:
+    class GuardDuty:
+        def call(self, operation: str, **kwargs: object) -> dict[str, object]:
+            if operation == "list_detectors":
+                return {"DetectorIds": list(statuses)}
+            assert operation == "get_detector"
+            status = statuses[kwargs["DetectorId"]]
+            if status is None:
+                raise ClientError({"Error": {"Code": "AccessDeniedException"}}, operation)
+            return {"Status": status}
+
+    result = scan_guardduty(GuardDuty(), "us-east-1")  # type: ignore[arg-type]
+
+    assert [f.check_id for f in result.findings] == ["GUARDDUTY_DISABLED"] * findings
+    assert len(result.errors) == errors
+    assert result.resources == len(statuses)

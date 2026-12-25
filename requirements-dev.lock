@@ -65,5 +65,5 @@ typer==0.26.8
     # via aws-security-auditor (pyproject.toml)
 typing-extensions==4.16.0
     # via mypy
-urllib3==2.7.0
+urllib3==2.8.1
     # via botocore

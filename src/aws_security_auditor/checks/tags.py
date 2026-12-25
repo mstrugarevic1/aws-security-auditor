@@ -83,5 +83,5 @@ def scan_regional_tags(
                     )
                 )
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(errors=[ScanError("Tags", region, f"Tag scan skipped: {exc}")])
+        result.errors.append(ScanError("Tags", region, f"Tag scan skipped: {exc}"))
     return result

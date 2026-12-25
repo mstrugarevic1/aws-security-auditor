@@ -12,6 +12,7 @@ from botocore.exceptions import BotoCoreError, ClientError, ProfileNotFound
 
 from aws_security_auditor.config import (
     ALL_SERVICES,
+    OUTPUT_FORMATS,
     FileConfig,
     ScanConfig,
     load_config_file,
@@ -136,7 +137,10 @@ def scan(
     ] = None,
     fail_on: Annotated[
         str | None,
-        typer.Option(help="Exit with status 1 when findings include this severity or higher."),
+        typer.Option(
+            help="Exit with status 1 when findings include this severity or higher, "
+            "or 2 when the scan has errors."
+        ),
     ] = None,
     no_color: Annotated[bool, typer.Option(help="Disable terminal color.")] = False,
     verbose: Annotated[bool, typer.Option(help="Show skipped regions and warnings.")] = False,
@@ -165,11 +169,15 @@ def scan(
         level=logging.DEBUG if verbose else logging.INFO,
         format="%(levelname)s %(name)s %(message)s",
     )
+    output = _choice(output, "--output", OUTPUT_FORMATS)
+    severity = _choice(severity, "--severity", tuple(Severity))
+    fail_on = _choice(fail_on, "--fail-on", tuple(Severity))
+    notify_on = _choice(notify_on, "--notify-on", tuple(Severity))
     file_config = None
     if config_file:
         try:
             file_config = load_config_file(config_file)
-        except ValueError as exc:
+        except (OSError, ValueError) as exc:
             raise typer.BadParameter(str(exc), param_hint="--config") from exc
     config = _build_scan_config(
         file_config=file_config,
@@ -206,12 +214,10 @@ def scan(
     elif config.output == "csv":
         text = render_csv(report)
         typer.echo(text)
-    elif config.output == "html":
+    else:
         text = render_html(report)
         if not output_file:
             typer.echo(text)
-    else:
-        raise typer.BadParameter("output must be table, json, markdown, csv, or html")
 
     if output_file:
         output_file.write_text(text, encoding="utf-8")
@@ -219,7 +225,7 @@ def scan(
             typer.echo(f"Wrote HTML report to {output_file}")
 
     if notify_on:
-        threshold = Severity(notify_on.upper())
+        threshold = Severity(notify_on)
         webhook_url = slack_webhook_url or os.environ.get("AWS_SECURITY_AUDITOR_SLACK_WEBHOOK_URL")
         if webhook_url and _has_findings_at_or_above(report, threshold):
             try:
@@ -236,6 +242,8 @@ def scan(
         threshold = Severity(config.fail_on.upper())
         if _has_findings_at_or_above(report, threshold):
             raise typer.Exit(1)
+        if report.errors:
+            raise typer.Exit(2)
 
 
 @app.command("list-checks")
@@ -311,6 +319,15 @@ def _build_scan_config(
 
 def _csv(value: str | None) -> tuple[str, ...]:
     return tuple(item.strip() for item in value.split(",") if item.strip()) if value else ()
+
+
+def _choice(value: str | None, option: str, choices: tuple[str, ...]) -> str | None:
+    if value is None:
+        return None
+    for choice in choices:
+        if value.lower() == choice.lower():
+            return choice
+    raise typer.BadParameter(f"must be one of: {', '.join(choices)}", param_hint=option)
 
 
 def _services(value: str | None) -> tuple[str, ...] | None:

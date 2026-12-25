@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
 
@@ -11,138 +13,192 @@ from aws_security_auditor.readonly_client import ReadOnlyAwsClient
 
 def scan_iam(iam: ReadOnlyAwsClient, access_key_age_days: int) -> CheckResult:
     result = CheckResult(checks=7)
-    cutoff = datetime.now(UTC) - timedelta(days=access_key_age_days)
-    try:
-        summary = iam.call("get_account_summary").get("SummaryMap", {})
-        if summary.get("AccountMFAEnabled") != 1:
-            result.findings.append(
-                Finding(
-                    Severity.HIGH,
-                    "IAM_ROOT_MFA_DISABLED",
-                    "IAM",
-                    "global",
-                    "root",
-                    "Root account MFA is not enabled",
-                    "The AWS account root user does not have MFA enabled.",
-                    "Enable MFA for the root user.",
-                )
-            )
-        if summary.get("AccountAccessKeysPresent", 0) > 0:
-            result.findings.append(
-                Finding(
-                    Severity.HIGH,
-                    "IAM_ROOT_ACCESS_KEYS_PRESENT",
-                    "IAM",
-                    "global",
-                    "root",
-                    "Root account access keys exist",
-                    "The AWS account root user has access keys.",
-                    "Delete root access keys and use IAM roles or users instead.",
-                )
-            )
-        _password_policy_findings(iam, result)
-        _administrator_access_findings(iam, result)
-
-        for page in iam.paginate("list_users"):
-            users = page.get("Users", [])
-            result.resources += len(users)
-            for user in users:
-                name = user.get("UserName", "unknown")
-                has_console = _has_console_login(iam, name)
-                mfa_devices = [
-                    device
-                    for mfa_page in iam.paginate("list_mfa_devices", UserName=name)
-                    for device in mfa_page.get("MFADevices", [])
-                ]
-                if has_console and not mfa_devices:
-                    result.findings.append(
-                        Finding(
-                            Severity.HIGH,
-                            "IAM_USER_NO_MFA",
-                            "IAM",
-                            "global",
-                            name,
-                            "Console user without MFA",
-                            "IAM user has no MFA devices configured.",
-                            "Require MFA for console users.",
-                        )
-                    )
-                policy_names = [
-                    policy
-                    for policy_page in iam.paginate("list_user_policies", UserName=name)
-                    for policy in policy_page.get("PolicyNames", [])
-                ]
-                if policy_names:
-                    result.findings.append(
-                        Finding(
-                            Severity.LOW,
-                            "IAM_DIRECT_INLINE_USER_POLICY",
-                            "IAM",
-                            "global",
-                            name,
-                            "User has directly assigned inline policies",
-                            "IAM user has inline policies assigned directly instead of "
-                            "through groups or roles.",
-                            "Prefer group-based policy assignment.",
-                        )
-                    )
-                for key_page in iam.paginate("list_access_keys", UserName=name):
-                    keys = key_page.get("AccessKeyMetadata", [])
-                    result.resources += len(keys)
-                    for key in keys:
-                        created = key.get("CreateDate")
-                        key_id = key.get("AccessKeyId", "unknown")
-                        if (
-                            key.get("Status") == "Active"
-                            and isinstance(created, datetime)
-                            and created < cutoff
-                        ):
-                            result.findings.append(
-                                Finding(
-                                    Severity.HIGH,
-                                    "IAM_OLD_ACCESS_KEY",
-                                    "IAM",
-                                    "global",
-                                    key_id,
-                                    "Active access key older than threshold",
-                                    f"Active access key is older than {access_key_age_days} days.",
-                                    "Rotate or remove old access keys.",
-                                )
-                            )
-                        last_used = iam.call("get_access_key_last_used", AccessKeyId=key_id).get(
-                            "AccessKeyLastUsed", {}
-                        )
-                        last = last_used.get("LastUsedDate")
-                        if last is None and isinstance(created, datetime) and created < cutoff:
-                            result.findings.append(
-                                Finding(
-                                    Severity.MEDIUM,
-                                    "IAM_UNUSED_ACCESS_KEY",
-                                    "IAM",
-                                    "global",
-                                    key_id,
-                                    "Unused access key older than threshold",
-                                    "Access key has no last-used date and is older than "
-                                    f"{access_key_age_days} days.",
-                                    "Remove unused access keys.",
-                                )
-                            )
-                        elif isinstance(last, datetime) and last < cutoff:
-                            result.findings.append(
-                                Finding(
-                                    Severity.MEDIUM,
-                                    "IAM_UNUSED_ACCESS_KEY",
-                                    "IAM",
-                                    "global",
-                                    key_id,
-                                    "Access key unused beyond threshold",
-                                    f"Access key has not been used in {access_key_age_days} days.",
-                                    "Remove or rotate unused access keys.",
-                                )
-                            )
-    except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(errors=[ScanError("IAM", "global", f"IAM scan skipped: {exc}")])
+    _run(result, "account summary", _account_summary_findings, iam, result)
+    _run(result, "password policy", _password_policy_findings, iam, result)
+    _run(result, "administrator access", _administrator_access_findings, iam, result)
+    _run(result, "user", _user_findings, iam, access_key_age_days, result)
     return result
+
+
+def _run(result: CheckResult, label: str, check: Callable[..., None], *args: object) -> None:
+    """Run one check; record its failure without losing what is already in result."""
+    try:
+        check(*args)
+    except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
+        result.errors.append(ScanError("IAM", "global", f"IAM {label} scan skipped: {exc}"))
+
+
+def _account_summary_findings(iam: ReadOnlyAwsClient, result: CheckResult) -> None:
+    summary = iam.call("get_account_summary").get("SummaryMap", {})
+    if summary.get("AccountMFAEnabled") != 1:
+        result.findings.append(
+            Finding(
+                Severity.HIGH,
+                "IAM_ROOT_MFA_DISABLED",
+                "IAM",
+                "global",
+                "root",
+                "Root account MFA is not enabled",
+                "The AWS account root user does not have MFA enabled.",
+                "Enable MFA for the root user.",
+            )
+        )
+    if summary.get("AccountAccessKeysPresent", 0) > 0:
+        result.findings.append(
+            Finding(
+                Severity.HIGH,
+                "IAM_ROOT_ACCESS_KEYS_PRESENT",
+                "IAM",
+                "global",
+                "root",
+                "Root account access keys exist",
+                "The AWS account root user has access keys.",
+                "Delete root access keys and use IAM roles or users instead.",
+            )
+        )
+
+
+def _user_findings(iam: ReadOnlyAwsClient, access_key_age_days: int, result: CheckResult) -> None:
+    for page in iam.paginate("list_users"):
+        users = page.get("Users", [])
+        result.resources += len(users)
+        for user in users:
+            name = user.get("UserName", "unknown")
+            _run(result, f"MFA for user {name}", _mfa_findings, iam, name, result)
+            _run(result, f"inline policy for user {name}", _inline_findings, iam, name, result)
+            _run(
+                result,
+                f"access key for user {name}",
+                _access_key_findings,
+                iam,
+                name,
+                access_key_age_days,
+                result,
+            )
+
+
+def _mfa_findings(iam: ReadOnlyAwsClient, name: str, result: CheckResult) -> None:
+    has_console = _has_console_login(iam, name)
+    mfa_devices = [
+        device
+        for mfa_page in iam.paginate("list_mfa_devices", UserName=name)
+        for device in mfa_page.get("MFADevices", [])
+    ]
+    if has_console and not mfa_devices:
+        result.findings.append(
+            Finding(
+                Severity.HIGH,
+                "IAM_USER_NO_MFA",
+                "IAM",
+                "global",
+                name,
+                "Console user without MFA",
+                "IAM user has no MFA devices configured.",
+                "Require MFA for console users.",
+            )
+        )
+
+
+def _inline_findings(iam: ReadOnlyAwsClient, name: str, result: CheckResult) -> None:
+    policy_names = [
+        policy
+        for policy_page in iam.paginate("list_user_policies", UserName=name)
+        for policy in policy_page.get("PolicyNames", [])
+    ]
+    if policy_names:
+        result.findings.append(
+            Finding(
+                Severity.LOW,
+                "IAM_DIRECT_INLINE_USER_POLICY",
+                "IAM",
+                "global",
+                name,
+                "User has directly assigned inline policies",
+                "IAM user has inline policies assigned directly instead of "
+                "through groups or roles.",
+                "Prefer group-based policy assignment.",
+            )
+        )
+
+
+def _access_key_findings(
+    iam: ReadOnlyAwsClient, name: str, access_key_age_days: int, result: CheckResult
+) -> None:
+    cutoff = datetime.now(UTC) - timedelta(days=access_key_age_days)
+    for key_page in iam.paginate("list_access_keys", UserName=name):
+        keys = key_page.get("AccessKeyMetadata", [])
+        result.resources += len(keys)
+        for key in keys:
+            key_id = key.get("AccessKeyId", "unknown")
+            _run(
+                result,
+                f"last use of access key {key_id}",
+                _single_key_findings,
+                iam,
+                key,
+                cutoff,
+                access_key_age_days,
+                result,
+            )
+
+
+def _single_key_findings(
+    iam: ReadOnlyAwsClient,
+    key: dict[str, Any],
+    cutoff: datetime,
+    access_key_age_days: int,
+    result: CheckResult,
+) -> None:
+    created = key.get("CreateDate")
+    key_id = key.get("AccessKeyId", "unknown")
+    if (
+        key.get("Status") == "Active"
+        and isinstance(created, datetime)
+        and created < cutoff
+    ):
+        result.findings.append(
+            Finding(
+                Severity.HIGH,
+                "IAM_OLD_ACCESS_KEY",
+                "IAM",
+                "global",
+                key_id,
+                "Active access key older than threshold",
+                f"Active access key is older than {access_key_age_days} days.",
+                "Rotate or remove old access keys.",
+            )
+        )
+    last_used = iam.call("get_access_key_last_used", AccessKeyId=key_id).get(
+        "AccessKeyLastUsed", {}
+    )
+    last = last_used.get("LastUsedDate")
+    if last is None and isinstance(created, datetime) and created < cutoff:
+        result.findings.append(
+            Finding(
+                Severity.MEDIUM,
+                "IAM_UNUSED_ACCESS_KEY",
+                "IAM",
+                "global",
+                key_id,
+                "Unused access key older than threshold",
+                "Access key has no last-used date and is older than "
+                f"{access_key_age_days} days.",
+                "Remove unused access keys.",
+            )
+        )
+    elif isinstance(last, datetime) and last < cutoff:
+        result.findings.append(
+            Finding(
+                Severity.MEDIUM,
+                "IAM_UNUSED_ACCESS_KEY",
+                "IAM",
+                "global",
+                key_id,
+                "Access key unused beyond threshold",
+                f"Access key has not been used in {access_key_age_days} days.",
+                "Remove or rotate unused access keys.",
+            )
+        )
 
 
 def _administrator_access_findings(iam: ReadOnlyAwsClient, result: CheckResult) -> None:
