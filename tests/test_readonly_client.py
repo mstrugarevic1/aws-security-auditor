@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import boto3
 import pytest
 
@@ -90,3 +93,32 @@ def test_allowed_operations_exist_in_boto3() -> None:
     for service, operations in ALLOWED_OPERATIONS.items():
         known = session.client(service).meta.method_to_api_mapping
         assert operations <= set(known), service
+
+
+def test_example_iam_policy_matches_allowed_operations() -> None:
+    prefixes = {
+        "accessanalyzer": "access-analyzer",
+        "elbv2": "elasticloadbalancing",
+        "s3control": "s3",
+    }
+    renamed = {
+        "s3:GetBucketEncryption": "s3:GetEncryptionConfiguration",
+        "s3:GetPublicAccessBlock": "s3:GetBucketPublicAccessBlock",
+        "s3:ListBuckets": "s3:ListAllMyBuckets",
+        "s3control:GetPublicAccessBlock": "s3:GetAccountPublicAccessBlock",
+    }
+    session = boto3.Session("test", "test", region_name="us-east-1")
+    expected = set()
+    for service, operations in ALLOWED_OPERATIONS.items():
+        if service == "sts":  # not granted to the audit role; see docs/authentication.md
+            continue
+        api_names = session.client(service).meta.method_to_api_mapping
+        for operation in operations:
+            action = f"{service}:{api_names[operation]}"
+            default = f"{prefixes.get(service, service)}:{api_names[operation]}"
+            expected.add(renamed.get(action, default))
+
+    policy_file = Path(__file__).parent.parent / "examples" / "iam-policy.json"
+    policy = json.loads(policy_file.read_text(encoding="utf-8"))
+
+    assert set(policy["Statement"][0]["Action"]) == expected
