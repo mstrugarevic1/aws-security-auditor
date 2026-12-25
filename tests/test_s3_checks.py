@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from botocore.exceptions import ClientError
 
 from aws_security_auditor.checks import s3 as s3_checks
@@ -66,3 +67,75 @@ def test_public_s3_bucket(monkeypatch) -> None:
 
     result = scan_s3(object(), PublicBucketS3(), "123")  # type: ignore[arg-type]
     assert {"S3_PUBLIC_ACL", "S3_PUBLIC_POLICY"} <= {f.check_id for f in result.findings}
+
+
+ALL_ON = {
+    "BlockPublicAcls": True,
+    "IgnorePublicAcls": True,
+    "BlockPublicPolicy": True,
+    "RestrictPublicBuckets": True,
+}
+
+
+class S3:
+    """Clean bucket; responses can be overridden with a dict or an error code."""
+
+    def __init__(self, **overrides: object):
+        self.responses: dict[str, object] = {
+            "list_buckets": {"Buckets": [{"Name": "bucket"}]},
+            "get_bucket_location": {},
+            "get_bucket_acl": {"Grants": []},
+            "get_bucket_policy_status": "NoSuchBucketPolicy",
+            "get_bucket_public_access_block": {"PublicAccessBlockConfiguration": ALL_ON},
+            "get_bucket_encryption": {"ServerSideEncryptionConfiguration": {}},
+            "get_bucket_versioning": {"Status": "Enabled"},
+            "get_bucket_logging": {"LoggingEnabled": {}},
+            **overrides,
+        }
+
+    def call(self, operation: str, **kwargs: object) -> dict[str, object]:
+        response = self.responses[operation]
+        if isinstance(response, str):
+            raise ClientError({"Error": {"Code": response}}, operation)
+        return response  # type: ignore[return-value]
+
+
+def _scan(monkeypatch, bucket: S3, account: object = PublicBlockEnabled()):  # noqa: B008
+    monkeypatch.setattr(
+        s3_checks,
+        "client",
+        lambda _session, service, _region=None: account if service == "s3control" else bucket,
+    )
+    return scan_s3(object(), bucket, "123")  # type: ignore[arg-type]
+
+
+def test_s3_not_configured_is_not_an_error(monkeypatch) -> None:
+    result = _scan(monkeypatch, S3())
+
+    assert result.findings == []
+    assert result.errors == []
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        "get_bucket_acl",
+        "get_bucket_policy_status",
+        "get_bucket_encryption",
+        "get_bucket_versioning",
+        "get_bucket_logging",
+    ],
+)
+def test_s3_access_denied_is_an_error_and_other_checks_continue(monkeypatch, operation) -> None:
+    overrides: dict[str, object] = {
+        "get_bucket_acl": {"Grants": [{"Grantee": {"URI": "http://acs/AllUsers"}}]},
+        "get_bucket_policy_status": {"PolicyStatus": {"IsPublic": True}},
+        "get_bucket_encryption": "ServerSideEncryptionConfigurationNotFoundError",
+        "get_bucket_versioning": {},
+        "get_bucket_logging": {},
+    }
+    result = _scan(monkeypatch, S3(**{**overrides, operation: "AccessDenied"}))
+
+    assert len(result.findings) == 4
+    assert len(result.errors) == 1
+    assert operation in result.errors[0].message

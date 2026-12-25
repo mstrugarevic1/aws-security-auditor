@@ -148,7 +148,16 @@ def scan_ec2(
                             "Review old snapshots and retain only those required by backup policy.",
                         )
                     )
-                if _snapshot_public(ec2, snapshot_id):
+                try:
+                    public = _snapshot_public(ec2, snapshot_id)
+                except (ClientError, BotoCoreError) as exc:
+                    result.errors.append(
+                        ScanError(
+                            "EC2", region, f"Public snapshot check skipped for {snapshot_id}: {exc}"
+                        )
+                    )
+                    continue
+                if public:
                     result.findings.append(
                         Finding(
                             Severity.HIGH,
@@ -344,14 +353,11 @@ def _public_instance_title(start: int, end: int) -> tuple[str | None, Severity]:
 
 
 def _snapshot_public(ec2: ReadOnlyAwsClient, snapshot_id: str) -> bool:
-    try:
-        response = ec2.call(
-            "describe_snapshot_attribute",
-            SnapshotId=snapshot_id,
-            Attribute="createVolumePermission",
-        )
-    except ClientError:
-        return False
+    response = ec2.call(
+        "describe_snapshot_attribute",
+        SnapshotId=snapshot_id,
+        Attribute="createVolumePermission",
+    )
     return any(
         permission.get("Group") == "all"
         for permission in response.get("CreateVolumePermissions", [])

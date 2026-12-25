@@ -27,7 +27,7 @@ def scan_s3(session: Any, account_s3: ReadOnlyAwsClient, account_id: str) -> Che
 
     result.resources += len(buckets)
     s3control = client(session, "s3control", "us-east-1")
-    account_public_block_disabled = _account_public_block_disabled(s3control, account_id)
+    account_public_block_disabled = _account_public_block_disabled(s3control, account_id, result)
     for bucket_info in buckets:
         bucket = bucket_info.get("Name")
         if not bucket:
@@ -35,26 +35,42 @@ def scan_s3(session: Any, account_s3: ReadOnlyAwsClient, account_id: str) -> Che
         try:
             region = bucket_region(account_s3, bucket)
             s3 = client(session, "s3", region)
-            _bucket_findings(s3, bucket, region, account_public_block_disabled, result.findings)
+            _bucket_findings(s3, bucket, region, account_public_block_disabled, result)
         except (ClientError, BotoCoreError, KeyError, TypeError, json.JSONDecodeError) as exc:
             result.errors.append(ScanError("S3", "global", f"{bucket} skipped: {exc}"))
     return result
 
 
-def _account_public_block_disabled(s3control: ReadOnlyAwsClient, account_id: str) -> bool:
+def _read(
+    s3: ReadOnlyAwsClient,
+    operation: str,
+    result: CheckResult,
+    region: str,
+    not_configured: str = "",
+    **kwargs: Any,
+) -> dict[str, Any] | None:
+    """Return the response, {} if not configured, or None after recording an error."""
     try:
-        cfg = s3control.call("get_public_access_block", AccountId=account_id).get(
-            "PublicAccessBlockConfiguration", {}
-        )
-    except ClientError as exc:
-        return _error_code(exc) in {"NoSuchPublicAccessBlockConfiguration", "NoSuchConfiguration"}
-    return not all(
-        cfg.get(k) is True
-        for k in (
-            "BlockPublicAcls",
-            "IgnorePublicAcls",
-            "BlockPublicPolicy",
-            "RestrictPublicBuckets",
+        return s3.call(operation, **kwargs)
+    except (ClientError, BotoCoreError) as exc:
+        if isinstance(exc, ClientError) and _error_code(exc) == not_configured:
+            return {}
+        target = kwargs.get("Bucket", "account")
+        result.errors.append(ScanError("S3", region, f"{target} {operation} skipped: {exc}"))
+        return None
+
+
+def _account_public_block_disabled(
+    s3control: ReadOnlyAwsClient, account_id: str, result: CheckResult
+) -> bool:
+    return _public_block_disabled(
+        _read(
+            s3control,
+            "get_public_access_block",
+            result,
+            "global",
+            "NoSuchPublicAccessBlockConfiguration",
+            AccountId=account_id,
         )
     )
 
@@ -64,17 +80,28 @@ def _bucket_findings(
     bucket: str,
     region: str,
     account_public_block_disabled: bool,
-    findings: list[Finding],
+    result: CheckResult,
 ) -> None:
-    if _acl_public(s3, bucket):
+    findings = result.findings
+    acl = _read(s3, "get_bucket_acl", result, region, Bucket=bucket)
+    if acl is not None and _acl_public(acl):
         findings.append(
             _finding(Severity.HIGH, "S3_PUBLIC_ACL", region, bucket, "Public S3 bucket ACL")
         )
-    if _policy_public(s3, bucket):
+    if _policy_public(s3, bucket, region, result):
         findings.append(
             _finding(Severity.HIGH, "S3_PUBLIC_POLICY", region, bucket, "Public S3 bucket policy")
         )
-    if account_public_block_disabled or _bucket_public_block_disabled(s3, bucket):
+    if account_public_block_disabled or _public_block_disabled(
+        _read(
+            s3,
+            "get_bucket_public_access_block",
+            result,
+            region,
+            "NoSuchPublicAccessBlockConfiguration",
+            Bucket=bucket,
+        )
+    ):
         findings.append(
             _finding(
                 Severity.MEDIUM,
@@ -84,7 +111,15 @@ def _bucket_findings(
                 "S3 public access block disabled",
             )
         )
-    if _missing(s3, bucket, "get_bucket_encryption"):
+    encryption = _read(
+        s3,
+        "get_bucket_encryption",
+        result,
+        region,
+        "ServerSideEncryptionConfigurationNotFoundError",
+        Bucket=bucket,
+    )
+    if encryption == {}:
         findings.append(
             _finding(
                 Severity.MEDIUM,
@@ -94,13 +129,15 @@ def _bucket_findings(
                 "S3 encryption missing",
             )
         )
-    if s3.call("get_bucket_versioning", Bucket=bucket).get("Status") != "Enabled":
+    versioning = _read(s3, "get_bucket_versioning", result, region, Bucket=bucket)
+    if versioning is not None and versioning.get("Status") != "Enabled":
         findings.append(
             _finding(
                 Severity.LOW, "S3_VERSIONING_DISABLED", region, bucket, "S3 versioning disabled"
             )
         )
-    if "LoggingEnabled" not in s3.call("get_bucket_logging", Bucket=bucket):
+    logging = _read(s3, "get_bucket_logging", result, region, Bucket=bucket)
+    if logging is not None and "LoggingEnabled" not in logging:
         findings.append(
             _finding(
                 Severity.LOW,
@@ -125,38 +162,35 @@ def _finding(severity: Severity, check_id: str, region: str, bucket: str, title:
     )
 
 
-def _acl_public(s3: ReadOnlyAwsClient, bucket: str) -> bool:
-    try:
-        grants = s3.call("get_bucket_acl", Bucket=bucket).get("Grants", [])
-    except ClientError:
-        return False
+def _acl_public(acl: dict[str, Any]) -> bool:
     return any(
         g.get("Grantee", {}).get("URI", "").endswith(("AllUsers", "AuthenticatedUsers"))
-        for g in grants
+        for g in acl.get("Grants", [])
     )
 
 
-def _policy_public(s3: ReadOnlyAwsClient, bucket: str) -> bool:
-    try:
-        status = s3.call("get_bucket_policy_status", Bucket=bucket)
-        if status.get("PolicyStatus", {}).get("IsPublic") is True:
-            return True
-        policy = json.loads(s3.call("get_bucket_policy", Bucket=bucket).get("Policy", "{}"))
-    except ClientError:
+def _policy_public(
+    s3: ReadOnlyAwsClient, bucket: str, region: str, result: CheckResult
+) -> bool:
+    status = _read(
+        s3, "get_bucket_policy_status", result, region, "NoSuchBucketPolicy", Bucket=bucket
+    )
+    if not status:
         return False
+    if status.get("PolicyStatus", {}).get("IsPublic") is True:
+        return True
+    response = _read(s3, "get_bucket_policy", result, region, "NoSuchBucketPolicy", Bucket=bucket)
+    policy = json.loads((response or {}).get("Policy", "{}"))
     statements = policy.get("Statement", [])
     if isinstance(statements, dict):
         statements = [statements]
     return any(s.get("Effect") == "Allow" and s.get("Principal") == "*" for s in statements)
 
 
-def _bucket_public_block_disabled(s3: ReadOnlyAwsClient, bucket: str) -> bool:
-    try:
-        cfg = s3.call("get_bucket_public_access_block", Bucket=bucket).get(
-            "PublicAccessBlockConfiguration", {}
-        )
-    except ClientError as exc:
-        return _error_code(exc) in {"NoSuchPublicAccessBlockConfiguration", "NoSuchConfiguration"}
+def _public_block_disabled(response: dict[str, Any] | None) -> bool:
+    if response is None:
+        return False
+    cfg = response.get("PublicAccessBlockConfiguration", {})
     return not all(
         cfg.get(k) is True
         for k in (
@@ -166,17 +200,6 @@ def _bucket_public_block_disabled(s3: ReadOnlyAwsClient, bucket: str) -> bool:
             "RestrictPublicBuckets",
         )
     )
-
-
-def _missing(s3: ReadOnlyAwsClient, bucket: str, operation: str) -> bool:
-    try:
-        s3.call(operation, Bucket=bucket)
-    except ClientError as exc:
-        return _error_code(exc) in {
-            "NoSuchPublicAccessBlockConfiguration",
-            "ServerSideEncryptionConfigurationNotFoundError",
-        }
-    return False
 
 
 def _error_code(exc: ClientError) -> str:

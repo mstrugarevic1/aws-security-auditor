@@ -208,3 +208,23 @@ def test_ec2_imdsv2_not_required() -> None:
 
     imds = [f.resource_id for f in result.findings if f.check_id == "EC2_IMDSV2_NOT_REQUIRED"]
     assert imds == ["i-optional", "i-missing"]
+
+
+def test_ec2_unreadable_snapshot_permission_is_an_error() -> None:
+    class Ec2(FakeEc2):
+        def paginate(self, operation: str, **kwargs: object):
+            if operation == "describe_snapshots":
+                return iter([{"Snapshots": [{"SnapshotId": "denied"}, {"SnapshotId": "snap-1"}]}])
+            return super().paginate(operation, **kwargs)
+
+        def call(self, operation: str, **kwargs: object) -> dict[str, object]:
+            if kwargs.get("SnapshotId") == "denied":
+                raise ClientError({"Error": {"Code": "UnauthorizedOperation"}}, operation)
+            return super().call(operation, **kwargs)
+
+    result = scan_ec2(Ec2(), "us-east-1", "123", 90)  # type: ignore[arg-type]
+
+    public = [f.resource_id for f in result.findings if f.check_id == "EBS_PUBLIC_SNAPSHOT"]
+    assert public == ["snap-1"]
+    assert len(result.errors) == 1
+    assert "denied" in result.errors[0].message
