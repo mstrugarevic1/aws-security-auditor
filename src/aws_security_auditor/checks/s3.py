@@ -35,9 +35,7 @@ def scan_s3(session: Any, account_s3: ReadOnlyAwsClient, account_id: str) -> Che
         try:
             region = bucket_region(account_s3, bucket)
             s3 = client(session, "s3", region)
-            result.findings.extend(
-                _bucket_findings(s3, bucket, region, account_public_block_disabled)
-            )
+            _bucket_findings(s3, bucket, region, account_public_block_disabled, result.findings)
         except (ClientError, BotoCoreError, KeyError, TypeError, json.JSONDecodeError) as exc:
             result.errors.append(ScanError("S3", "global", f"{bucket} skipped: {exc}"))
     return result
@@ -66,8 +64,8 @@ def _bucket_findings(
     bucket: str,
     region: str,
     account_public_block_disabled: bool,
-) -> list[Finding]:
-    findings: list[Finding] = []
+    findings: list[Finding],
+) -> None:
     if _acl_public(s3, bucket):
         findings.append(
             _finding(Severity.HIGH, "S3_PUBLIC_ACL", region, bucket, "Public S3 bucket ACL")
@@ -112,7 +110,6 @@ def _bucket_findings(
                 "S3 access logging disabled",
             )
         )
-    return findings
 
 
 def _finding(severity: Severity, check_id: str, region: str, bucket: str, title: str) -> Finding:

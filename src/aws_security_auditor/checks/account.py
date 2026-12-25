@@ -86,9 +86,7 @@ def scan_cloudtrail(cloudtrail: ReadOnlyAwsClient, region: str) -> CheckResult:
                     )
                 )
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(
-            errors=[ScanError("CloudTrail", region, f"CloudTrail scan skipped: {exc}")]
-        )
+        result.errors.append(ScanError("CloudTrail", region, f"CloudTrail scan skipped: {exc}"))
     return result
 
 
@@ -128,7 +126,7 @@ def scan_config(config: ReadOnlyAwsClient, region: str) -> CheckResult:
                 )
             )
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(errors=[ScanError("Config", region, f"Config scan skipped: {exc}")])
+        result.errors.append(ScanError("Config", region, f"Config scan skipped: {exc}"))
     return result
 
 
@@ -150,9 +148,7 @@ def scan_guardduty(guardduty: ReadOnlyAwsClient, region: str) -> CheckResult:
                 )
             )
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(
-            errors=[ScanError("GuardDuty", region, f"GuardDuty scan skipped: {exc}")]
-        )
+        result.errors.append(ScanError("GuardDuty", region, f"GuardDuty scan skipped: {exc}"))
     return result
 
 

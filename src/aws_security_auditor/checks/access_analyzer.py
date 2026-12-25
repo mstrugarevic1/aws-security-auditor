@@ -39,7 +39,7 @@ def scan_access_analyzer(access_analyzer: ReadOnlyAwsClient, region: str) -> Che
             )
         )
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(
-            errors=[ScanError("AccessAnalyzer", region, f"Access Analyzer scan skipped: {exc}")]
+        result.errors.append(
+            ScanError("AccessAnalyzer", region, f"Access Analyzer scan skipped: {exc}")
         )
     return result

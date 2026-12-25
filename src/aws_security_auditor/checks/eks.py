@@ -18,7 +18,7 @@ def scan_eks(eks: ReadOnlyAwsClient, region: str) -> CheckResult:
             for cluster_name in page.get("clusters", []):
                 _scan_cluster(eks, region, str(cluster_name), result)
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(errors=[ScanError("EKS", region, f"EKS scan skipped: {exc}")])
+        result.errors.append(ScanError("EKS", region, f"EKS scan skipped: {exc}"))
     return result
 
 

@@ -103,7 +103,7 @@ def scan_rds(
                         )
                     )
     except (ClientError, BotoCoreError, KeyError, TypeError, ValueError) as exc:
-        return CheckResult(errors=[ScanError("RDS", region, f"RDS scan skipped: {exc}")])
+        result.errors.append(ScanError("RDS", region, f"RDS scan skipped: {exc}"))
     return result
 
 

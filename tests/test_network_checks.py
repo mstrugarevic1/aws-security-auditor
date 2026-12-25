@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import pytest
+from botocore.exceptions import ClientError, EndpointConnectionError
+
 from aws_security_auditor.checks.network import scan_ecr, scan_elbv2, scan_kms
 
 
@@ -57,3 +60,28 @@ def test_network_security_findings() -> None:
         "ECR_SCAN_ON_PUSH_DISABLED",
         "KMS_KEY_ROTATION_DISABLED",
     } <= {finding.check_id for finding in findings}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ClientError({"Error": {"Code": "AccessDeniedException"}}, "GetKeyRotationStatus"),
+        EndpointConnectionError(endpoint_url="https://kms"),
+    ],
+)
+def test_kms_continues_after_one_key_fails(error) -> None:
+    class Kms(FakeKms):
+        def paginate(self, operation: str, **kwargs: object):
+            return iter([{"Keys": [{"KeyId": "key-0"}, {"KeyId": "denied"}, {"KeyId": "key-1"}]}])
+
+        def call(self, operation: str, **kwargs: object) -> dict[str, object]:
+            if kwargs["KeyId"] == "denied":
+                raise error
+            return super().call(operation, **kwargs)
+
+    result = scan_kms(Kms(), "us-east-1")  # type: ignore[arg-type]
+
+    assert [f.resource_id for f in result.findings] == ["key-0", "key-1"]
+    assert len(result.errors) == 1
+    assert "denied" in result.errors[0].message
+    assert (result.resources, result.checks) == (3, 1)

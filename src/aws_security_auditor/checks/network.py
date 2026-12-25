@@ -27,7 +27,7 @@ def scan_elbv2(elbv2: ReadOnlyAwsClient, region: str) -> CheckResult:
                         )
                     )
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(errors=[ScanError("ELBv2", region, f"ELBv2 scan skipped: {exc}")])
+        result.errors.append(ScanError("ELBv2", region, f"ELBv2 scan skipped: {exc}"))
     return result
 
 
@@ -53,7 +53,7 @@ def scan_ecr(ecr: ReadOnlyAwsClient, region: str) -> CheckResult:
                         )
                     )
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(errors=[ScanError("ECR", region, f"ECR scan skipped: {exc}")])
+        result.errors.append(ScanError("ECR", region, f"ECR scan skipped: {exc}"))
     return result
 
 
@@ -79,12 +79,16 @@ def scan_kms(kms: ReadOnlyAwsClient, region: str) -> CheckResult:
                                 "Enable automatic rotation for eligible customer-managed KMS keys.",
                             )
                         )
-                except ClientError as exc:
-                    code = exc.response.get("Error", {}).get("Code")
-                    if code not in {"UnsupportedOperationException", "NotFoundException"}:
-                        raise
+                except (ClientError, BotoCoreError) as exc:
+                    if isinstance(exc, ClientError) and exc.response.get("Error", {}).get(
+                        "Code"
+                    ) in {"UnsupportedOperationException", "NotFoundException"}:
+                        continue
+                    result.errors.append(
+                        ScanError("KMS", region, f"KMS key {key_id} skipped: {exc}")
+                    )
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(errors=[ScanError("KMS", region, f"KMS scan skipped: {exc}")])
+        result.errors.append(ScanError("KMS", region, f"KMS scan skipped: {exc}"))
     return result
 
 

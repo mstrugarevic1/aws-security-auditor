@@ -27,7 +27,7 @@ def scan_ecs(ecs: ReadOnlyAwsClient, region: str) -> CheckResult:
                     privileged_seen,
                 )
     except (ClientError, BotoCoreError, KeyError, TypeError) as exc:
-        return CheckResult(errors=[ScanError("ECS", region, f"ECS scan skipped: {exc}")])
+        result.errors.append(ScanError("ECS", region, f"ECS scan skipped: {exc}"))
     return result
 
 
