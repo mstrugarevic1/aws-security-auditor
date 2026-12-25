@@ -448,6 +448,6 @@ def test_missing_or_invalid_config_file_exits_2(monkeypatch, tmp_path, content) 
     result = CliRunner().invoke(app, ["scan", "--config", str(config_file)])
 
     assert result.exit_code == 2
-    assert "--config" in result.stderr
+    assert "Invalid value" in result.stderr
     assert isinstance(result.exception, SystemExit)
     assert calls == []
