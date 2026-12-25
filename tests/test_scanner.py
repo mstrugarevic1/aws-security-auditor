@@ -288,3 +288,23 @@ def test_suppression_applies_before_severity_filter(monkeypatch) -> None:
     assert report.findings == []
     assert report.summary.suppressed == 1
     assert report.suppressed_findings[0].finding.check_id == "H"
+
+
+def test_verbose_skipped_regions_are_not_errors(monkeypatch, caplog) -> None:
+    monkeypatch.setattr("aws_security_auditor.scanner.build_session", lambda config: object())
+    monkeypatch.setattr(
+        "aws_security_auditor.scanner.client",
+        lambda *_args: type(
+            "C", (), {"call": lambda self, op, **kw: {"Account": "1", "Arn": "arn"}}
+        )(),
+    )
+    monkeypatch.setattr(
+        "aws_security_auditor.scanner.discover_regions", lambda *_args: (["a"], ["me-south-1"])
+    )
+    monkeypatch.setattr("aws_security_auditor.scanner._scan_region", lambda *_args: CheckResult())
+
+    with caplog.at_level("INFO"):
+        report = run_scan(ScanConfig(services=("ec2",), verbose=True, max_workers=1))
+
+    assert report.errors == []
+    assert "me-south-1" in caplog.text

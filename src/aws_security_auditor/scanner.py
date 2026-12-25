@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
@@ -39,6 +40,8 @@ from aws_security_auditor.models import (
 from aws_security_auditor.regions import discover_regions
 from aws_security_auditor.suppressions import apply_suppressions
 
+LOG = logging.getLogger(__name__)
+
 REGIONAL_SERVICES = {
     "accessanalyzer",
     "cloudtrail",
@@ -75,9 +78,8 @@ def run_scan(config: ScanConfig) -> ScanReport:
 
     results: list[CheckResult] = []
     if config.verbose:
-        results.append(
-            CheckResult(errors=[ScanError("Region", r, "Skipped: not opted in") for r in skipped])
-        )
+        for region in skipped:
+            LOG.info("region skipped, not opted in: %s", region)
 
     if _enabled(config, "s3"):
         results.append(scan_s3(session, client(session, "s3", "us-east-1"), account_id))

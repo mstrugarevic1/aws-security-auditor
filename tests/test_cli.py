@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
 from botocore.exceptions import ClientError, ProfileNotFound
 from typer.testing import CliRunner
 
@@ -9,6 +10,7 @@ from aws_security_auditor.cli import app
 from aws_security_auditor.config import ScanConfig
 from aws_security_auditor.models import (
     Finding,
+    ScanError,
     ScanReport,
     ScanSummary,
     Severity,
@@ -16,7 +18,7 @@ from aws_security_auditor.models import (
 )
 
 
-def _report(findings: list[Finding]) -> ScanReport:
+def _report(findings: list[Finding], errors: list[ScanError] | None = None) -> ScanReport:
     return ScanReport(
         "123",
         "arn",
@@ -24,8 +26,8 @@ def _report(findings: list[Finding]) -> ScanReport:
         None,
         ["us-east-1"],
         findings,
-        [],
-        ScanSummary(1, 1, 1, 0, 0.1),
+        errors or [],
+        ScanSummary(1, 1, 1, len(errors or []), 0.1),
     )
 
 
@@ -40,6 +42,26 @@ def test_fail_on_exits_nonzero(monkeypatch) -> None:
     result = CliRunner().invoke(app, ["scan", "--fail-on", "HIGH", "--no-color"])
 
     assert result.exit_code == 1
+
+
+@pytest.mark.parametrize(
+    ("severity", "args", "exit_code"),
+    [
+        (Severity.HIGH, ["--fail-on", "HIGH"], 1),
+        (Severity.LOW, ["--fail-on", "HIGH"], 2),
+        (Severity.LOW, [], 0),
+    ],
+)
+def test_exit_code_with_scan_errors(monkeypatch, severity, args, exit_code) -> None:
+    finding = Finding(severity, "X", "EC2", "us-east-1", "sg-1", "X", "", "")
+    error = ScanError("KMS", "us-east-1", "AccessDenied")
+    monkeypatch.setattr(
+        "aws_security_auditor.cli.run_scan", lambda _config: _report([finding], [error])
+    )
+
+    result = CliRunner().invoke(app, ["scan", "--no-color", *args])
+
+    assert result.exit_code == exit_code
 
 
 def test_notify_on_sends_slack_when_threshold_matches(monkeypatch) -> None:

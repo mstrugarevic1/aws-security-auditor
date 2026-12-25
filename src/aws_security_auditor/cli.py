@@ -136,7 +136,10 @@ def scan(
     ] = None,
     fail_on: Annotated[
         str | None,
-        typer.Option(help="Exit with status 1 when findings include this severity or higher."),
+        typer.Option(
+            help="Exit with status 1 when findings include this severity or higher, "
+            "or 2 when the scan has errors."
+        ),
     ] = None,
     no_color: Annotated[bool, typer.Option(help="Disable terminal color.")] = False,
     verbose: Annotated[bool, typer.Option(help="Show skipped regions and warnings.")] = False,
@@ -236,6 +239,8 @@ def scan(
         threshold = Severity(config.fail_on.upper())
         if _has_findings_at_or_above(report, threshold):
             raise typer.Exit(1)
+        if report.errors:
+            raise typer.Exit(2)
 
 
 @app.command("list-checks")
